@@ -19,8 +19,10 @@ interface Props {
 }
 
 export function Setup({ media, onDone, onBack }: Props) {
-  const [mode, setMode] = useState<"solo" | "band">("solo");
-  const [useStem, setUseStem] = useState(false);
+  // Un enlace de YouTube o Instagram casi siempre es una grabación con banda: se propone
+  // «Con banda» y separar la guitarra, que evita transcribir el bajo y los teclados.
+  const [mode, setMode] = useState<"solo" | "band">(media.sourceKind ? "band" : "solo");
+  const [useStem, setUseStem] = useState(true);
   const [trimStart, setTrimStart] = useState(0);
   const [trimEnd, setTrimEnd] = useState<number>(media.durationSec || 0);
   const [tuning, setTuning] = useState<number[]>(STANDARD_TUNING);
@@ -51,7 +53,7 @@ export function Setup({ media, onDone, onBack }: Props) {
     setError(null);
     const params = {
       mode,
-      useStem: mode === "band" && useStem,
+      useStem: mode === "band" && useStem && sepOk,
       trimStart,
       trimEnd: trimEnd >= (media.durationSec || 0) - 0.01 ? null : trimEnd,
       tuning,
@@ -141,7 +143,7 @@ export function Setup({ media, onDone, onBack }: Props) {
             </div>
             {mode === "band" && (
               <label className="row small" style={{ color: "var(--text)" }}>
-                <input type="checkbox" checked={useStem} disabled={!sepOk} onChange={(e) => setUseStem(e.target.checked)} />
+                <input type="checkbox" checked={useStem && sepOk} disabled={!sepOk} onChange={(e) => setUseStem(e.target.checked)} />
                 Separar la guitarra antes de transcribir (Demucs)
                 {!sepOk && <span className="warn"> · no instalado: se analizará la mezcla</span>}
               </label>
