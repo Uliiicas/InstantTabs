@@ -133,3 +133,6 @@ kbd { background: #1a2540; border: 1px solid var(--line); border-bottom-width: 2
   .setup { grid-template-columns: 1fr; }
   .urlrow { flex-direction: column; }
 }
+
+.panel.demo { border-color: var(--cyan, #3dd6e0); line-height: 1.5; }
+.panel.demo a { color: var(--cyan, #3dd6e0); }

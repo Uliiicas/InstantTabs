@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-pages/
 __pycache__/
 *.pyc
 .venv/

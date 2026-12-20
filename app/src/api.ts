@@ -36,7 +36,18 @@ const json = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-export const api = {
+/** Demo web (GitHub Pages): sin motor, con proyectos ya analizados en demo/. */
+export const DEMO = import.meta.env.VITE_DEMO === "1";
+const BASE = import.meta.env.BASE_URL;
+
+export const DEMO_MESSAGE =
+  "Esta es la demo en línea: aquí puedes practicar con los ejemplos ya analizados. Para analizar un enlace de YouTube o tus propios archivos, descarga InstantTabs y ábrelo en tu Mac con «./iniciar.sh».";
+
+export function mediaUrl(id: string): string {
+  return DEMO ? `${BASE}demo/media/${encodeURIComponent(id)}` : `/api/media/${id}/file`;
+}
+
+const serverApi = {
   health: () => call<Health>("/api/health"),
   uploadMedia: (file: File, onProgress?: (f: number) => void) =>
     new Promise<any>((resolve, reject) => {
@@ -87,6 +98,54 @@ export const api = {
   export: (p: Project, fmt: string, extra: Record<string, unknown> = {}) =>
     call<any>(`/api/projects/${p.id}/export/${fmt}`, json({ project: p, ...extra })),
 };
+
+const notInDemo = () => Promise.reject(new ApiError("demo", DEMO_MESSAGE));
+const demoKey = (id: string) => `instanttabs-demo:${id}`;
+
+async function demoFetch<T>(path: string): Promise<T> {
+  const r = await fetch(`${BASE}demo/${path}`);
+  if (!r.ok) throw new ApiError("not_found", "No se encontró ese ejemplo de la demo.");
+  return r.json() as Promise<T>;
+}
+
+const demoApi: typeof serverApi = {
+  health: async () => ({ engineVersion: "demo", home: "", checks: { demo: { ok: true }, links: { ok: true } } }),
+  uploadMedia: notInDemo,
+  importUrl: notInDemo,
+  getMedia: notInDemo,
+  startAnalysis: notInDemo,
+  job: notInDemo,
+  cancelJob: notInDemo,
+  projects: () => demoFetch<any[]>("index.json"),
+  project: async (id: string) => {
+    if (!/^[a-z0-9_]+$/i.test(id)) throw new ApiError("not_found", "No se encontró ese ejemplo de la demo.");
+    const saved = localStorage.getItem(demoKey(id));
+    if (saved) {
+      try {
+        return JSON.parse(saved) as Project;
+      } catch {
+        localStorage.removeItem(demoKey(id));
+      }
+    }
+    return demoFetch<Project>(`projects/${id}.json`);
+  },
+  saveProject: async (p: Project) => {
+    const updatedAt = new Date().toISOString().slice(0, 19);
+    localStorage.setItem(demoKey(p.id), JSON.stringify({ ...p, updatedAt }));
+    return { ok: true, updatedAt };
+  },
+  importProject: notInDemo,
+  relink: notInDemo,
+  reanalyze: notInDemo,
+  export: async (p: Project, fmt: string) => {
+    if (fmt !== "json") return notInDemo();
+    const blob = new Blob([JSON.stringify(p, null, 1)], { type: "application/json" });
+    const file = `${p.title.replace(/[^\p{L}\p{N} _-]+/gu, "").trim() || "proyecto"}.instanttabs.json`;
+    return { url: URL.createObjectURL(blob), file, bytes: blob.size };
+  },
+};
+
+export const api = DEMO ? demoApi : serverApi;
 
 export async function pollJob(id: string, onUpdate: (j: Job) => void, signal?: { stop: boolean }): Promise<Job> {
   for (;;) {

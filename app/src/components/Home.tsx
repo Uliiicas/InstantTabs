@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, pollJob } from "../api";
+import { api, ApiError, DEMO, DEMO_MESSAGE, pollJob } from "../api";
 import type { Health, Job } from "../types";
 import { formatTime } from "../lib/music";
 
@@ -80,13 +80,22 @@ export function Home({ onMedia, onOpenProject }: Props) {
   return (
     <div className="home">
       <div className="brand">
-        <img src="/icono.svg" alt="" />
+        <img src={`${import.meta.env.BASE_URL}icono.svg`} alt="" />
         <div>
           <h1>InstantTabs</h1>
           <div className="muted small">Aprende solos y riffs desde una grabación. Todo se procesa en tu equipo.</div>
         </div>
       </div>
 
+      {DEMO && (
+        <div className="panel demo" data-testid="demo-banner">
+          <strong>Demo en línea.</strong> {DEMO_MESSAGE}{" "}
+          <a href="https://github.com/Uliiicas/InstantTabs#arranque" target="_blank" rel="noreferrer">
+            Cómo instalarla
+          </a>
+          . Abre uno de los ejemplos de abajo para probar la práctica frase a frase.
+        </div>
+      )}
       {healthErr && <div className="panel error">{healthErr}</div>}
       {bad.map(([k, c]) => (
         <div key={k} className="panel error">
@@ -182,7 +191,7 @@ export function Home({ onMedia, onOpenProject }: Props) {
               {error.message}
             </div>
             <div className="row">
-              {url && (
+              {url && error.code !== "demo" && (
                 <button onClick={() => importUrl()} disabled={!!busy}>
                   Reintentar
                 </button>
@@ -197,7 +206,7 @@ export function Home({ onMedia, onOpenProject }: Props) {
 
       {recent.length > 0 && (
         <div className="col">
-          <h3>Proyectos recientes</h3>
+          <h3>{DEMO ? "Ejemplos para practicar" : "Proyectos recientes"}</h3>
           <div className="recent">
             {recent.map((p) => (
               <button key={p.id} onClick={() => onOpenProject(p.id)}>
