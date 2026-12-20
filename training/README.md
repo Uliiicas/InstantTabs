@@ -106,3 +106,16 @@ Detalle completo: `resultados/prueba_2026-12-20.json`.
   grupos simultáneos todavía sale con una nota de más o de menos.
 - Las notas de menos de ~35 ms, los slides (empiezan en otra altura) y los
   bends sostenidos siguen siendo los errores más comunes.
+
+### Prueba con las muestras del motor (`samples/`, pipeline completo)
+
+Con v4 el motor perdía el E4 que sigue a un bend (t = 6,5 s en `riff_am`). La
+causa no era el modelo: su inicio vale 1,00, pero `onset_strength` en
+`pipeline.py` busca en ±2 cuadros calculados a 86 fps y el pico angosto de v4
+cae 4 cuadros después. Ampliando esa ventana, v4 da en `riff_am` 0,938 (igual
+que Basic Pitch hoy) y 1,0 en `frase_em_graves`, sin notas en silencio.
+
+Se agregó al currículo el caso «nota pulsada a la altura a la que llegó un
+bend». El modelo entrenado con eso (v5) mejora apenas en validación (F1 0,903
+vs 0,891) pero pierde la nota grave del acorde de `riff_am`; por eso el
+recomendado sigue siendo v4.

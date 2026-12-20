@@ -110,6 +110,18 @@ def _melody(rng, t0: float, t1: float, tech_p: float, fast: bool = False):
             tech, bc = _technique(rng, tech_p)
             notes.append(Note(t + rng.normal(0, 0.006), n_steps * step * legato, pos[0], pos[1],
                               velocity=rng.uniform(0.35, 1.0), technique=tech, bend_cents=bc))
+            if tech == "bend" and rng.random() < 0.6:
+                # Nota pulsada justo a la altura a la que llegó el bend (caso típico de solo:
+                # bend D→E y después E en otra cuerda). Su ataque debe contar como nota nueva.
+                t += n_steps * step
+                target = midi_of(pos[0], pos[1]) + int(round(bc / 100))
+                opts = [(s_, target - midi_of(s_, 0)) for s_ in range(1, 7)
+                        if s_ != pos[0] and 0 <= target - midi_of(s_, 0) <= MAX_FRET]
+                if opts:
+                    s2, f2 = opts[rng.integers(len(opts))]
+                    n_steps = int(rng.choice([1, 2]))
+                    notes.append(Note(t + rng.normal(0, 0.006), n_steps * step * rng.uniform(0.8, 1.2), s2, f2,
+                                      velocity=rng.uniform(0.35, 1.0)))
         t += n_steps * step
         if rng.random() < 0.08:
             t += rng.uniform(0.2, 0.8)  # silencio entre frases
