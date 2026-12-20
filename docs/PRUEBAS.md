@@ -22,7 +22,7 @@ El material es original y lo genera `python -m instanttabs.fixtures`: guitarra s
 | frase_em_graves (84 BPM, segunda grabación distinta) | 1,00 | 1,00 | 6,7 ms | 100 % | 1 | 83,4 | Mi menor |
 | silencio (ruido a −66 dBFS) | — | — | — | — | **0** | — | — |
 
-**Modelo de notas reentrenado (opcional, v4 del hilo de entrenamiento, `engine/models/`)** con las mismas muestras y el mismo decodificador:
+**Modelo de notas reentrenado (v4, predeterminado desde el 2026-12-20, `engine/models/`)** con las mismas muestras y el mismo decodificador:
 
 | Caso | F1 Basic Pitch | F1 v4 | Inicio medio v4 |
 |---|---|---|---|
@@ -30,7 +30,7 @@ El material es original y lo genera `python -m instanttabs.fixtures`: guitarra s
 | frase_em_graves | 1,00 | 1,00 | 6,0 ms |
 | silencio | sin notas | sin notas | — |
 
-Con v4 el slide se reconstruye desde sus notas de paso y su inicio cae en 8,295 s (5 ms de error). La digitación cambia en el slide: lo pone en la 2.ª cuerda (5) en vez de la 3.ª (9), las dos válidas. Los pesos no están en el repositorio.
+Con v4 el slide se reconstruye desde sus notas de paso y su inicio cae en 8,295 s (5 ms de error). La digitación cambia en el slide: lo pone en la 2.ª cuerda (5) en vez de la 3.ª (9), las dos válidas. Ulises autorizó subir los pesos (422 KB) y usarlos por defecto el 2026-12-20.
 
 **Errores concretos (Basic Pitch):**
 

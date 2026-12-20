@@ -1,5 +1,7 @@
-# Modelos opcionales
+# Modelo de notas de InstantTabs
 
-Coloca aquí `instanttabs_notes.onnx` (misma interfaz que `nmp.onnx` de Basic Pitch) y su `instanttabs_notes.json` con los umbrales calibrados (`onsetThreshold`, `frameThreshold`, `minNoteMs`, `gateMinConfidence`). Si no hay modelo aquí, se usa Basic Pitch original. También puedes indicar otra ruta con `INSTANTTABS_NOTES_MODEL`.
+`instanttabs_notes.onnx` (422 KB) es el modelo de notas predeterminado. Es Basic Pitch 0.4.0 (`nmp.onnx`, Spotify, Apache-2.0) con un refinador residual pequeño entrenado solo con audio sintético propio (módulo `training/`). Tiene la misma interfaz que `nmp.onnx`. `instanttabs_notes.json` guarda los umbrales calibrados (`onsetThreshold`, `frameThreshold`, `minNoteMs`, `gateMinConfidence`).
 
-Los pesos no se suben al repositorio.
+Licencia: al derivar de los pesos de Basic Pitch, este archivo se distribuye bajo Apache-2.0 (ver `NOTICE`). El resto del código de InstantTabs es MIT.
+
+Para volver a Basic Pitch original, borra o renombra estos dos archivos. Para usar otro modelo, indica su ruta con `INSTANTTABS_NOTES_MODEL`.
