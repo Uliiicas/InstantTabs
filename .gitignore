@@ -4,3 +4,12 @@ __pycache__/
 *.pyc
 .venv/
 .DS_Store
+engine/.venv/
+*.egg-info/
+.pytest_cache/
+app/test-results/
+app/playwright-report/
+e2e/.fixtures/
+training/datos/
+training/modelos/
+training/work/

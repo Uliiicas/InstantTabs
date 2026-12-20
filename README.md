@@ -1,5 +1,94 @@
 # InstantTabs
 
-Aplicación local para aprender solos y riffs de guitarra a partir de una grabación: tablatura estimada, mástil y práctica frase a frase.
+Aplicación local para aprender solos y riffs de guitarra a partir de una grabación. Pegas un enlace de YouTube (o arrastras un archivo), InstantTabs estima la tablatura y practicas frase a frase viendo a la vez el video, la tablatura que se desplaza bajo un cursor y el mástil con las notas activas.
 
-El desarrollo está en curso en una rama de trabajo; consulta los pull requests.
+Todo se procesa en tu equipo: sin cuentas, sin suscripción y sin servicios externos (salvo la descarga del enlace que tú pegues).
+
+> La transcripción es una **estimación**. La cuerda y el traste salen solo del audio y nunca se presentan como certeza: todo lo estimado se marca y se puede corregir.
+
+## Requisitos (macOS)
+
+```bash
+brew install ffmpeg node uv     # uv instala Python 3.11 aislado; vale también python@3.11
+```
+
+## Arranque
+
+```bash
+git clone https://github.com/Uliiicas/InstantTabs && cd InstantTabs
+./iniciar.sh
+```
+
+La primera vez crea `engine/.venv`, instala las dependencias fijadas (`engine/requirements.lock`), compila la interfaz y abre `http://127.0.0.1:8765`. Después arranca en segundos. El servicio solo escucha en `127.0.0.1`. Los proyectos y medios se guardan en `~/InstantTabs` (se puede cambiar, ver `config.ejemplo.env`).
+
+`./iniciar.sh --reinstalar` rehace el entorno. `./scripts/instalar_separador.sh` añade el separador de guitarra opcional (Demucs, unos 800 MB con PyTorch).
+
+## Cómo probar tu primer solo
+
+1. Abre la app y pega el enlace de YouTube del solo. Pulsa **Importar enlace**. Si el enlace solo permite reproducción (privado, con cuenta, protegido), la app te lo dice y te deja importar el archivo.
+2. En **Preparar análisis** recorta el fragmento del solo («Usar posición» marca el inicio y el fin mientras lo escuchas). Elige **Guitarra sola** o **Con banda** y revisa la afinación (por defecto E2 A2 D3 G3 B3 E4, 24 trastes) y la cejilla. Pulsa **Analizar**: ves el progreso real y puedes cancelar.
+3. En la pantalla de práctica, el video está a la izquierda y la frase actual a la derecha («Frase 3 de 15», título, tonalidad y escala probables, técnicas y una indicación). Debajo está el mástil. Mientras suena la frase, el mástil va mostrando la escala estimada con las notas ya tocadas, solo alrededor de la mano.
+4. Pulsa **Repetir frase** (o `L`), baja la velocidad a 0,5× y activa el metrónomo con cuenta previa. Cambia a **Síntesis de la tab** (`3`) para oír lo transcrito y compararlo con el original (`1`).
+5. Si una nota está mal, púlsala y corrige traste, cuerda, altura, tiempo o técnica. Todo se guarda solo y se puede deshacer (`⌘Z`).
+6. Exporta el PDF, MIDI, MusicXML (con cuerda y traste) o un video de práctica 1080p.
+
+Para probar sin enlace, usa las muestras originales de `samples/` (por ejemplo `samples/riff_am_video.mp4`).
+
+## Estado de cada función
+
+**Verificada** = probada con una ejecución real (pruebas automáticas o inspección), con su evidencia en `docs/PRUEBAS.md`. **Implementada sin verificar** = el código existe pero no se pudo ejecutar aquí. **Pendiente** = no está hecha.
+
+| Función | Estado | Evidencia o límite |
+|---|---|---|
+| Importar MP4/MOV/WAV/MP3 (arrastrar o elegir) | Verificada | pytest + Playwright |
+| Enlace de YouTube / Instagram (yt-dlp) | Implementada sin verificar | La red del entorno de desarrollo bloquea YouTube. Los errores de red, enlace no válido y «solo reproducción» sí están probados |
+| Recorte con reloj original, afinación, cejilla, trastes | Verificada | `test_recorte_conserva_reloj_original`, `test_cejilla_y_fuera_de_rango` |
+| Progreso real, cancelación y reintento | Verificada | `test_cancelacion` |
+| Transcripción local Basic Pitch (ONNX, CPU) | Verificada | Inferencia real sobre audio nuevo: F1 0,94–1,0 con tolerancias de 50 ms y 50 cents |
+| Notas simultáneas, bends, vibrato, slides | Verificada en sintético | El vibrato en la cuerda grave no se detectó (ver limitaciones) |
+| Hammer-on / pull-off | Implementada sin verificar | Heurística de ataque débil; sin caso sintético de referencia |
+| Tempo, compás, tonalidad, escala, frases | Verificada en sintético | El silencio no inventa frases |
+| Digitación (Viterbi con posición de la mano) | Verificada en sintético | 100 % en las tomas con cuerda conocida; ofrece alternativas |
+| Caché por contenido, parámetros y versión del modelo | Verificada | `test_cache_por_contenido_y_parametros` |
+| Separación de guitarra (Demucs htdemucs_6s) | Implementada sin verificar | Opcional; no se instaló PyTorch aquí |
+| Video + frase + tab con cursor + mástil sincronizados | Verificada | Desfase de la interfaz p95 6 ms a 1× y 12 ms a 0,5× |
+| Bucle de frase, A–B, velocidad 0,25–1,5× sin cambiar la afinación | Verificada | 10 repeticiones sin salirse del intervalo |
+| Metrónomo, cuenta previa, volúmenes, síntesis de la tab | Implementada sin verificar | Se programa con el reloj del medio; no se puede escuchar en un navegador sin cabeza |
+| Primer pulso, desplazar un pulso, BPM, compás, desfase en ms | Implementada sin verificar | Funciones puras de edición; sin prueba de navegador dedicada |
+| Edición, deshacer/rehacer, autoguardado, reabrir, revincular | Verificada | Playwright + pytest |
+| Dividir y unir frases, recalcular una frase conservando las ediciones | Verificada | vitest + pytest |
+| Versiones: duplicar, elegir la activa, comparar | Verificada (lógica) | vitest |
+| Exportar JSON, PDF, MIDI, MusicXML | Verificada | Archivos generados y releídos |
+| Video de práctica 1920×1080, 30 fps, con audio | Verificada | ffprobe sobre la salida |
+| Zurdos, pantallas pequeñas, atajos de teclado | Verificada | Playwright |
+| Modo audiovisual: calibración manual del mástil y cuadrícula proyectada | Implementada sin verificar | Sin prueba de navegador |
+| Modo audiovisual: detección del mástil y seguimiento de la mano | **Pendiente** | Sin evidencia visual no se crea una «versión audiovisual» |
+| Paquete .app de macOS | **Pendiente** | No se puede compilar para macOS desde Linux; se usa `./iniciar.sh` |
+
+## Modelos y licencias
+
+| Componente | Licencia | Tamaño |
+|---|---|---|
+| Basic Pitch (Spotify), modelo ICASSP 2022 en ONNX, incluido en el paquete `basic-pitch==0.4.0` | Apache-2.0 | 230 KB de pesos |
+| onnxruntime (CPU) | MIT | unos 15 MB |
+| Demucs `htdemucs_6s` (opcional) | MIT | unos 80 MB de pesos más PyTorch |
+| yt-dlp | Unlicense | 3 MB |
+| FFmpeg (del sistema) | LGPL/GPL | — |
+
+El código de InstantTabs se publica bajo licencia MIT (`LICENSE`). La marca, el icono y las muestras son originales.
+
+## Desarrollo y pruebas
+
+```bash
+./scripts/probar.sh      # motor (pytest), interfaz (vitest + tsc) y navegador (Playwright)
+cd app && npm run dev    # interfaz con recarga en caliente (en :5173, con el motor en :8765)
+```
+
+Documentación: [`docs/DECISIONES.md`](docs/DECISIONES.md) (decisiones y registro de sesión), [`docs/CONTRATO.md`](docs/CONTRATO.md) (contrato de eventos y proyecto) y [`docs/PRUEBAS.md`](docs/PRUEBAS.md) (resultados medidos).
+
+## Limitaciones conocidas
+
+- La transcripción se ha medido con audio sintético. En grabaciones reales con distorsión, reverberación o banda, la precisión bajará; todavía no hay una toma real autorizada evaluada.
+- El ataque de un slide se detecta cuando la nota llega a su altura, unos 50 ms tarde.
+- El vibrato poco profundo en las cuerdas graves puede no detectarse.
+- La cuerda se infiere solo del audio: con varias digitaciones posibles se elige la más cómoda y se ofrecen las demás.

@@ -1,0 +1,125 @@
+{
+ "name": "frase_em_graves",
+ "sampleRate": 44100,
+ "durationSec": 6.857142857142857,
+ "tuning": [
+  40,
+  45,
+  50,
+  55,
+  59,
+  64
+ ],
+ "notes": [
+  {
+   "t": 0.5,
+   "dur": 0.32142857142857145,
+   "string": 6,
+   "fret": 0,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 40
+  },
+  {
+   "t": 0.8571428571428572,
+   "dur": 0.32142857142857145,
+   "string": 6,
+   "fret": 3,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 43
+  },
+  {
+   "t": 1.2142857142857144,
+   "dur": 0.32142857142857145,
+   "string": 5,
+   "fret": 0,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 45
+  },
+  {
+   "t": 1.5714285714285714,
+   "dur": 0.32142857142857145,
+   "string": 5,
+   "fret": 2,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 47
+  },
+  {
+   "t": 1.9285714285714286,
+   "dur": 0.32142857142857145,
+   "string": 4,
+   "fret": 0,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 50
+  },
+  {
+   "t": 2.2857142857142856,
+   "dur": 0.32142857142857145,
+   "string": 4,
+   "fret": 2,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 52
+  },
+  {
+   "t": 2.642857142857143,
+   "dur": 0.32142857142857145,
+   "string": 5,
+   "fret": 2,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 47
+  },
+  {
+   "t": 3.0,
+   "dur": 0.32142857142857145,
+   "string": 5,
+   "fret": 0,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 45
+  },
+  {
+   "t": 3.357142857142857,
+   "dur": 0.32142857142857145,
+   "string": 6,
+   "fret": 3,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 43
+  },
+  {
+   "t": 3.7142857142857144,
+   "dur": 0.32142857142857145,
+   "string": 6,
+   "fret": 0,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 40
+  },
+  {
+   "t": 4.071428571428571,
+   "dur": 1.7857142857142858,
+   "string": 6,
+   "fret": 0,
+   "technique": "vibrato",
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 40
+  }
+ ]
+}

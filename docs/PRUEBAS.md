@@ -1,0 +1,100 @@
+# Pruebas y resultados medidos
+
+Todo lo de esta página se ejecutó de verdad el 2026-12-20 en Linux x86-64 con 4 núcleos y sin GPU, con Python 3.11, onnxruntime 1.32 en CPU y Chromium sin interfaz (headless). Para repetirlo: `./scripts/probar.sh`.
+
+| Conjunto | Pruebas | Resultado |
+|---|---|---|
+| Motor, aceptación con audio (`engine/tests/test_acceptance_audio.py`) | 10 | pasan |
+| API y flujo completo (`engine/tests/test_server.py`) | 11 | pasan |
+| Regresiones de la prueba adversarial (`engine/tests/test_robustez.py`) | 23 | pasan |
+| Lógica de edición, escala por tramos y geometría (vitest) | 14 | pasan |
+| Navegador real (Playwright, `app/e2e/practica.spec.ts`) | 10 | pasan |
+
+## 1. Resultados sintéticos
+
+El material es original y lo genera `python -m instanttabs.fixtures`: guitarra sintetizada con armónicos, ataque de púa e inarmonicidad, con cuerda y traste conocidos. Incluye una melodía de 8 notas, un acorde de 3 notas, 2 s de silencio y una frase con bend de un tono, vibrato y slide. Las métricas se calculan con mir_eval, con tolerancia de inicio de 50 ms y de altura de 50 cents, sin exigir el final de la nota. Datos completos en `docs/evaluacion_sintetica.json`.
+
+| Caso | Precisión | Cobertura | Error medio de inicio | Digitación (cuerda conocida) | Frases | Tempo | Tonalidad |
+|---|---|---|---|---|---|---|---|
+| riff_am (100 BPM) | 0,94 | 0,94 | 5,3 ms | 100 % | 2 | 99,4 | La menor |
+| riff_am_nota_cambiada | 0,94 | 0,94 | 5,3 ms | 93 % | 2 | 99,4 | La menor |
+| riff_am_desplazado_500ms | 0,94 | 0,94 | 5,4 ms | 100 % | 2 | 99,4 | La menor |
+| frase_em_graves (84 BPM, segunda grabación distinta) | 1,00 | 1,00 | 6,7 ms | 100 % | 1 | 83,4 | Mi menor |
+| silencio (ruido a −66 dBFS) | — | — | — | — | **0** | — | — |
+
+**Modelo de notas reentrenado (opcional, v4 del hilo de entrenamiento, `engine/models/`)** con las mismas muestras y el mismo decodificador:
+
+| Caso | F1 Basic Pitch | F1 v4 | Inicio medio v4 |
+|---|---|---|---|
+| riff_am y sus dos variantes | 0,94 | **1,00** | 4,4–4,9 ms |
+| frase_em_graves | 1,00 | 1,00 | 6,0 ms |
+| silencio | sin notas | sin notas | — |
+
+Con v4 el slide se reconstruye desde sus notas de paso y su inicio cae en 8,295 s (5 ms de error). La digitación cambia en el slide: lo pone en la 2.ª cuerda (5) en vez de la 3.ª (9), las dos válidas. Los pesos no están en el repositorio.
+
+**Errores concretos (Basic Pitch):**
+
+- El slide de riff_am (E4 en t = 8,30 s) se detecta en 8,353 s, 53 ms tarde, porque el modelo marca el ataque al llegar a la altura. Por eso cuenta como fallo y como nota de más con la tolerancia de 50 ms. La técnica sí se detecta.
+- El vibrato de 35 cents en el Mi grave (frase_em_graves) no se detecta: la curva del modelo apenas oscila en ese registro.
+- En la variante con la nota cambiada, el La4 se tocó en la 2.ª cuerda, traste 10. El motor eligió la 1.ª cuerda, traste 5, que es igual de válida. Esto muestra que sin visión la cuerda es una estimación.
+
+**Técnicas en riff_am:** bend ✓ (fusionado en una sola nota de +200 cents), vibrato ✓, slide ✓.
+
+**Coherencia:** al cambiar una nota solo cambia esa altura (`test_nota_cambiada_altera_solo_esa_altura`). Con el inicio desplazado 500 ms, todas las notas y frases se desplazan 0,5 s ± 30 ms (`test_desplazamiento_500ms_se_refleja_en_el_tiempo`). Recortar desde 5,5 s conserva el reloj original: la primera nota sigue en 5,90 s.
+
+## 2. Resultados reales
+
+**No hay todavía ninguna toma real autorizada evaluada.** El entorno de desarrollo no tiene acceso a YouTube, y no se ha subido ninguna grabación privada. Para la primera prueba real en el Mac, conviene anotar a mano una frase corta y compararla con `python -m instanttabs.evaluate` (formato `*.ref.json` de `samples/`).
+
+## 3. Sincronización de la interfaz
+
+**Qué se mide:** en cada fotograma de `requestAnimationFrame` se compara el tiempo que usa la interfaz (`media.currentTime`, del que salen el cursor, la tab y el mástil) con el tiempo del fotograma de video presentado. Este se extrapola de `requestVideoFrameCallback` como `mediaTime + (ahora − expectedDisplayTime) × velocidad`. Es el **desfase de la interfaz**. No incluye el error de transcripción, que se mide aparte en la sección 1.
+
+| Velocidad | Muestras | Mediana | p95 | Máximo |
+|---|---|---|---|---|
+| 1× | 360 | 5,2 ms | 5,8 ms | 95 ms (primer fotograma al arrancar) |
+| 0,5× | 360 | 10,1 ms | 12,5 ms | 75 ms |
+
+El objetivo era menos de 80 ms y se cumple en p95. El máximo de 95 ms ocurre solo en el primer fotograma tras pulsar reproducir.
+
+**Otras pruebas de navegador:**
+
+- Bucle de frase a 1,5×: 10 repeticiones. Todos los tiempos observados quedan dentro de [5,750; 9,056] s, que es el intervalo del bucle.
+- Búsqueda: tras buscar, la frase y las notas activas se recalculan. En pausa, el reloj queda fijo durante 500 ms.
+- Tablatura y mástil coinciden en cuerda y traste en las 12 notas comprobadas.
+- Escala progresiva: no se marca nada antes de 3 alturas distintas. Después se ve «La pentatónica menor» con 22 casillas alrededor de la mano, frente a más de 60 en todo el diapasón.
+- Edición: editar, guardar, cerrar y reabrir conserva el traste 10, que también aparece en el MusicXML exportado. Deshacer y rehacer funcionan.
+- Móvil (390×844): las vistas se apilan y el transporte queda fijo abajo.
+- Sin errores de consola en los flujos comprobados.
+
+## 4. Errores y casos límite
+
+Probados con pytest:
+
+- Archivo corrupto, formato no admitido, bytes aleatorios con extensión .mp3, video sin audio (`no_audio`).
+- Modelo ausente (`model_missing`) y red ausente al importar un enlace (`network`).
+- Cancelación y reintento.
+- Revincular con otro archivo (`relink_mismatch`) y con el mismo archivo.
+
+## 5. Prueba adversarial independiente
+
+Un agente independiente intentó romper el flujo con más de 40 archivos y entradas hostiles. Su informe completo está resumido en `DECISIONES.md`. Esto es lo que se corrigió:
+
+| Problema encontrado | Corrección |
+|---|---|
+| `onsetThreshold: 5` o `frets: 100000` bloqueaban el único trabajador; la cancelación no surtía efecto | Validación de rangos y tipos (los umbrales deben estar entre 0,05 y 0,95, y los trastes entre 12 y 30). Se comprueba la cancelación dentro de la digitación. Las combinaciones de acordes se construyen con poda en haz: 1 200 notas en acordes de 8 tardan menos de 10 s |
+| Acordes imposibles (E2 + F2) descartados enteros sin aviso | Se deja sin cuerda solo la nota de menor confianza, marcada `unplayable` y con aviso |
+| Notas sin cuerda invisibles en la tab | Fila «?Nota» bajo la tablatura, seleccionable y editable |
+| MIDI con altura mayor que 127 daba error 500 | La altura se limita entre 0 y 127 en la interfaz y el servidor la valida |
+| Un PUT con `schemaVersion: 99` dejaba el proyecto inabrible | Validación completa en PUT, importación y exportación |
+| Más de 20 entradas malformadas devolvían error 500 | 400 con mensaje claro, y un manejador final en JSON |
+| Nombre de 300 caracteres rechazado | `safe_name` conserva la extensión |
+| `N` repetido apilaba notas en la misma cuerda | Se usa otra cuerda libre o no se añade la nota; ↑/↓ saltan las cuerdas ocupadas |
+| Exportaciones en el mismo segundo se sobrescribían | Sufijo aleatorio en el nombre |
+| El cursor tapaba clics | `pointer-events: none` |
+
+**Sin corregir (impacto bajo):**
+
+- El error React #185 aparece al disparar más de 20 «deshacer» en menos de 30 ms; la app sigue funcionando.
+- `detail` muestra rutas temporales locales.
+- Un tono puro da confianza de tempo 1,0.
