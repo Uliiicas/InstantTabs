@@ -22,12 +22,15 @@ SR = 22050
 FPS = SR / HOP
 IGNORE = 2
 REAL_LEVEL = 7  # GuitarSet (audio real), carpeta «guitarset» en vez de «nivel7»
+# niveles de audio real (carpeta → número). 8+ = guitarra eléctrica (ver realdata.py)
+REAL_DIRS = {7: "guitarset", 8: "gs_elec", 9: "gtechs_amp", 10: "gtechs_elec"}
+REAL_LEVELS = tuple(REAL_DIRS)
 # Desplazamiento de las etiquetas en cuadros. Medido: con 0 los inicios salen
 # a +3 ms del real; con +1,37 (el pico del modelo original) salían a +16 ms.
 LATENCY_FRAMES = 0.0
 
 
-def targets(notes: list[dict], start: float):
+def targets(notes: list[dict], start: float, contour_ok: bool = True):
     onset = np.zeros((N_FRAMES, 88), np.uint8)
     note = np.zeros((N_FRAMES, 88), np.uint8)
     contour = np.zeros((N_FRAMES, 264), np.uint8)
@@ -59,6 +62,8 @@ def targets(notes: list[dict], start: float):
                 for j in (cb - 1, cb + 1):
                     if 0 <= j < 264 and contour[fr, j] == 0:
                         contour[fr, j] = IGNORE
+    if not contour_ok:  # referencia sin curva de afinación fiable (bends sin cents): no entrenar el contorno
+        contour[:] = IGNORE
     return onset, note, contour
 
 
@@ -73,10 +78,10 @@ def windows(audio: np.ndarray, seconds_hop: float = 1.5):
 
 
 def level_dir(src: Path, lv: int) -> Path:
-    return src / ("guitarset" if lv == REAL_LEVEL else f"nivel{lv}")
+    return src / REAL_DIRS.get(lv, f"nivel{lv}")
 
 
-def build(src: Path, dst: Path, workdir: Path, levels=range(0, 8)):
+def build(src: Path, dst: Path, workdir: Path, levels=range(0, 11)):
     import onnxruntime as ort
 
     fe, _, _ = split(workdir)
@@ -95,7 +100,7 @@ def build(src: Path, dst: Path, workdir: Path, levels=range(0, 8)):
                 audio = audio.mean(axis=1)
             ref = json.loads(wav.with_suffix(".json").read_text())
             for st, w in windows(audio):
-                items.append((w, targets(ref["notes"], st)))
+                items.append((w, targets(ref["notes"], st, not ref.get("noContour"))))
         n = len(items)
         feat = np.lib.format.open_memmap(dst / f"nivel{lv}_feat.npy", "w+", np.float16, (n, 8, N_FRAMES, 264))
         ons = np.lib.format.open_memmap(dst / f"nivel{lv}_onset.npy", "w+", np.uint8, (n, N_FRAMES, 88))
@@ -116,5 +121,6 @@ if __name__ == "__main__":
     ap.add_argument("src", type=Path)
     ap.add_argument("dst", type=Path)
     ap.add_argument("--work", type=Path, default=Path("work"))
+    ap.add_argument("--levels", default="", help="solo estos niveles, p. ej. 8,10")
     a = ap.parse_args()
-    build(a.src, a.dst, a.work)
+    build(a.src, a.dst, a.work, [int(x) for x in a.levels.split(",")] if a.levels else range(0, 11))
