@@ -1,0 +1,66 @@
+"""Separación de guitarra para grabaciones con banda (opcional).
+
+Se evalúa Demucs ``htdemucs_6s`` (Meta, licencia MIT), el único modelo
+abierto y mantenido con una pista específica de guitarra. Requiere PyTorch y
+descarga ~80 MB de pesos la primera vez. Si no está instalado, la app sigue
+funcionando sobre la mezcla y lo indica.
+
+Límites documentados: el propio modelo reconoce que la pista «guitar» es la
+de peor calidad de las seis; con guitarras rítmicas y teclados en el mismo
+registro aparece sangrado. Por eso la interfaz la llama «guitarra separada
+(estimación)» y nunca «guitarra limpia».
+"""
+from __future__ import annotations
+
+import importlib.util
+import subprocess
+import sys
+from pathlib import Path
+from typing import Callable
+
+from .errors import EngineError
+from .media import ffmpeg_bin
+
+MODEL = "htdemucs_6s"
+
+
+def available() -> bool:
+    return importlib.util.find_spec("demucs") is not None and importlib.util.find_spec("torch") is not None
+
+
+def separate_guitar(src: Path, out_dir: Path, start: float, end: float | None,
+                    progress: Callable[[str, float, str], None], cancel: Callable[[], bool]) -> Path:
+    if not available():
+        raise EngineError("separator_missing",
+                          "El separador de guitarra (Demucs) no está instalado. Instálalo con "
+                          "«./scripts/instalar_separador.sh» o analiza la mezcla completa.")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    wav = out_dir / "fragmento.wav"
+    cmd = [ffmpeg_bin(), "-nostdin", "-v", "error", "-y"]
+    if start > 0:
+        cmd += ["-ss", f"{start:.6f}"]
+    cmd += ["-i", str(src)]
+    if end is not None:
+        cmd += ["-t", f"{end - start:.6f}"]
+    cmd += ["-vn", "-ac", "2", "-ar", "44100", str(wav)]
+    subprocess.run(cmd, check=True)
+    progress("separate", 0.05, "Separando guitarra con Demucs (puede tardar varios minutos en CPU)")
+    proc = subprocess.Popen([sys.executable, "-m", "demucs", "-n", MODEL, "--two-stems", "guitar", "-d", "cpu",
+                             "-o", str(out_dir), str(wav)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        if cancel():
+            proc.kill()
+            raise EngineError("cancelled", "Separación cancelada.")
+        if "%|" in line:
+            try:
+                pct = float(line.split("%|")[0].strip().split()[-1])
+                progress("separate", pct / 100, f"Separando guitarra: {pct:.0f} %")
+            except ValueError:
+                pass
+    if proc.wait() != 0:
+        raise EngineError("separator_failed", "Demucs no pudo separar la guitarra.")
+    stem = out_dir / MODEL / "fragmento" / "guitar.wav"
+    if not stem.exists():
+        raise EngineError("separator_failed", "Demucs terminó sin generar la pista de guitarra.")
+    return stem

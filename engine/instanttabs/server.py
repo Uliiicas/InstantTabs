@@ -1,0 +1,348 @@
+"""Servicio local de InstantTabs (solo escucha en 127.0.0.1).
+
+Arranque:  python -m instanttabs.server  [--port 8765]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import mimetypes
+import os
+import shutil
+import tempfile
+import time
+from pathlib import Path
+
+from fastapi import FastAPI, File, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+from . import ENGINE_VERSION, exports, links, media, pipeline, separation, store, transcribe
+from .errors import EngineError
+from .jobs import JobManager
+
+app = FastAPI(title="InstantTabs", version=ENGINE_VERSION)
+app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
+                   allow_methods=["*"], allow_headers=["*"])
+jobs = JobManager(workers=1)
+MAX_UPLOAD = 4 * 1024 ** 3
+
+
+@app.exception_handler(EngineError)
+async def engine_error(_: Request, exc: EngineError):
+    status = {"not_found": 404, "media_missing": 410, "cancelled": 409}.get(exc.code, 400)
+    return JSONResponse(status_code=status, content={"error": exc.to_json()})
+
+
+# ------------------------------------------------------------------ estado
+
+@app.get("/api/health")
+def health():
+    checks = {}
+    try:
+        media.ffmpeg_bin()
+        checks["ffmpeg"] = {"ok": True}
+    except EngineError as e:
+        checks["ffmpeg"] = {"ok": False, "message": e.message}
+    try:
+        checks["model"] = {"ok": True, **transcribe.model_fingerprint()}
+    except EngineError as e:
+        checks["model"] = {"ok": False, "message": e.message}
+    checks["links"] = {"ok": links.available(), "message": None if links.available() else "Falta yt-dlp"}
+    checks["separator"] = {"ok": separation.available(), "model": separation.MODEL,
+                           "message": None if separation.available() else "Demucs no instalado (opcional)"}
+    checks["vision"] = {"ok": False, "message": "Modo audiovisual: calibración manual disponible; "
+                                                "detección automática del mástil pendiente."}
+    return {"engineVersion": ENGINE_VERSION, "checks": checks, "home": str(store.home())}
+
+
+# ------------------------------------------------------------------ medios
+
+def _register_media(path: Path, file_name: str, extra: dict | None = None) -> dict:
+    info = media.probe(path)
+    sha = media.sha256_file(path)
+    mid = sha[:16]
+    ext = path.suffix.lower() or ".bin"
+    dest = store.media_dir() / f"{mid}{ext}"
+    if not dest.exists():
+        shutil.move(str(path), dest)
+    elif path.exists() and path != dest:
+        path.unlink()
+    meta = {"id": mid, "sha256": sha, "fileName": file_name, "path": str(dest), "ext": ext,
+            "importedAt": time.strftime("%Y-%m-%dT%H:%M:%S"), **info.to_json(), **(extra or {})}
+    try:
+        old = store.load_media_meta(mid)
+        meta["stems"] = old.get("stems", {})
+    except EngineError:
+        meta["stems"] = {}
+    store.save_media_meta(meta)
+    return _public_media(meta)
+
+
+def _public_media(meta: dict) -> dict:
+    out = {k: v for k, v in meta.items() if k != "path"}
+    out["url"] = f"/api/media/{meta['id']}/file"
+    return out
+
+
+@app.post("/api/media")
+async def upload_media(file: UploadFile = File(...)):
+    name = store.safe_name(file.filename or "medio")
+    ext = Path(name).suffix.lower()
+    if ext not in media.ACCEPTED_EXT:
+        raise EngineError("bad_format", "Formato no compatible. Usa MP4, MOV, WAV o MP3.")
+    tmp = Path(tempfile.mkstemp(dir=store.home() / "tmp", suffix=ext)[1])
+    size = 0
+    with open(tmp, "wb") as f:
+        while chunk := await file.read(1 << 20):
+            size += len(chunk)
+            if size > MAX_UPLOAD:
+                f.close()
+                tmp.unlink(missing_ok=True)
+                raise EngineError("too_large", "El archivo supera 4 GB.")
+            f.write(chunk)
+    if size == 0:
+        tmp.unlink(missing_ok=True)
+        raise EngineError("corrupt_media", "El archivo está vacío.")
+    try:
+        return _register_media(tmp, name)
+    except EngineError:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+@app.post("/api/media/url")
+async def import_url(req: Request):
+    body = await req.json()
+    url = (body.get("url") or "").strip()
+    if not links.classify(url):
+        raise EngineError("bad_url", "Enlace no compatible. Pega un enlace de YouTube (o de un reel público de Instagram).")
+
+    def work(job, progress):
+        out = store.home() / "tmp" / f"dl_{job.id}"
+        try:
+            path, meta = links.download(url, out, progress, job.cancelled)
+            name = store.safe_name((meta.get("title") or path.stem)[:100]) + path.suffix
+            return {"media": _register_media(path, name, meta)}
+        finally:
+            shutil.rmtree(out, ignore_errors=True)
+
+    return jobs.submit("download", {"url": url}, work).to_json()
+
+
+@app.get("/api/media/{media_id}")
+def get_media(media_id: str):
+    return _public_media(store.load_media_meta(media_id))
+
+
+@app.get("/api/media/{media_id}/file")
+def media_file(media_id: str):
+    p = store.media_file(media_id)
+    return FileResponse(p, media_type=mimetypes.guess_type(p.name)[0] or "application/octet-stream")
+
+
+@app.get("/api/media/{media_id}/stem/{stem}")
+def stem_file(media_id: str, stem: str):
+    meta = store.load_media_meta(media_id)
+    info = (meta.get("stems") or {}).get(stem)
+    if not info or not Path(info["path"]).exists():
+        raise EngineError("not_found", "No hay pista separada para este medio.")
+    return FileResponse(info["path"], media_type="audio/wav")
+
+
+# ------------------------------------------------------------------ análisis
+
+@app.post("/api/jobs")
+async def create_job(req: Request):
+    body = await req.json()
+    media_id = body.get("mediaId", "")
+    params = pipeline.normalize_params(body.get("params"))
+    meta = store.load_media_meta(media_id)
+    path = store.media_file(media_id)
+    title = body.get("title")
+
+    def work(job, progress):
+        audio_path = None
+        stems = dict(meta.get("stems") or {})
+        if params["mode"] == "band" and params.get("useStem"):
+            key = f"guitar_{params['trimStart']:.3f}_{params['trimEnd']}"
+            cached = stems.get(key)
+            if cached and Path(cached["path"]).exists():
+                audio_path = Path(cached["path"])
+            else:
+                stem = separation.separate_guitar(path, store.home() / "stems" / media_id / key,
+                                                  params["trimStart"], params["trimEnd"], progress, job.cancelled)
+                stems[key] = {"path": str(stem), "offsetSec": params["trimStart"], "model": separation.MODEL,
+                              "label": "Guitarra separada (estimación)"}
+                stems["guitar"] = stems[key]
+                meta["stems"] = stems
+                store.save_media_meta(meta)
+                audio_path = stem
+        version = pipeline.analyze(path, params, media_sha=meta["sha256"], cache_dir=store.home() / "cache",
+                                   audio_path=audio_path, progress=progress, cancel=job.cancelled)
+        progress("project", 0.5, "Creando proyecto")
+        project = store.new_project(meta, version, title)
+        if audio_path is not None:
+            project["stems"] = {"guitar": {"url": f"/api/media/{media_id}/stem/guitar", "offsetSec": params["trimStart"],
+                                           "model": separation.MODEL, "label": "Guitarra separada (estimación)"}}
+        store.save_project(project)
+        return {"projectId": project["id"], "fromCache": bool(version.get("fromCache")),
+                "notes": len(version["notes"]), "phrases": len(version["phrases"])}
+
+    return jobs.submit("analysis", {"mediaId": media_id, **params}, work).to_json()
+
+
+@app.get("/api/jobs/{job_id}")
+def get_job(job_id: str):
+    job = jobs.get(job_id)
+    if not job:
+        raise EngineError("not_found", "Trabajo no encontrado.")
+    return job.to_json()
+
+
+@app.delete("/api/jobs/{job_id}")
+def cancel_job(job_id: str):
+    job = jobs.cancel(job_id)
+    if not job:
+        raise EngineError("not_found", "Trabajo no encontrado.")
+    return job.to_json()
+
+
+# ------------------------------------------------------------------ proyectos
+
+@app.get("/api/projects")
+def list_projects():
+    return store.list_projects()
+
+
+@app.get("/api/projects/{project_id}")
+def get_project(project_id: str):
+    return store.load_project(project_id)
+
+
+@app.put("/api/projects/{project_id}")
+async def put_project(project_id: str, req: Request):
+    body = await req.json()
+    if body.get("id") != project_id:
+        raise EngineError("bad_project", "El identificador no coincide.")
+    body.get("media", {}).pop("missing", None)
+    return {"ok": True, "updatedAt": store.save_project(body)["updatedAt"]}
+
+
+@app.post("/api/projects/import")
+async def import_project(file: UploadFile = File(...)):
+    try:
+        data = json.loads(await file.read())
+    except json.JSONDecodeError as exc:
+        raise EngineError("bad_project", "El archivo no es un proyecto de InstantTabs válido.") from exc
+    data = store.migrate(data)
+    store.validate_project(data)
+    if store.project_path(data["id"]).exists():
+        data["id"] = "p_" + os.urandom(6).hex()
+    store.save_project(data)
+    return store.load_project(data["id"])
+
+
+@app.post("/api/projects/{project_id}/relink")
+async def relink(project_id: str, file: UploadFile = File(...)):
+    project = store.load_project(project_id)
+    ext = Path(file.filename or "").suffix.lower()
+    tmp = Path(tempfile.mkstemp(dir=store.home() / "tmp", suffix=ext)[1])
+    with open(tmp, "wb") as f:
+        while chunk := await file.read(1 << 20):
+            f.write(chunk)
+    sha = media.sha256_file(tmp)
+    if sha != project["media"]["sha256"]:
+        tmp.unlink(missing_ok=True)
+        raise EngineError("relink_mismatch", "Ese archivo no es el mismo medio del proyecto (el contenido no coincide).")
+    meta = _register_media(tmp, store.safe_name(file.filename or "medio"))
+    return {"ok": True, "media": meta}
+
+
+@app.post("/api/projects/{project_id}/reanalyze")
+async def reanalyze_phrase(project_id: str, req: Request):
+    """Recalcula una frase con otros parámetros conservando las notas editadas."""
+    body = await req.json()
+    project = store.load_project(project_id)
+    ver = project["versions"][project["activeVersion"]]
+    phrase = next((p for p in ver["phrases"] if p["id"] == body.get("phraseId")), None)
+    if not phrase:
+        raise EngineError("not_found", "Frase no encontrada.")
+    s = project["settings"]
+    margin = 0.15
+    params = pipeline.normalize_params({
+        "tuning": s["tuning"], "capo": s["capo"], "frets": s["frets"], "mode": s["mode"],
+        "trimStart": max(0.0, phrase["start"] - margin), "trimEnd": phrase["end"] + margin,
+        "onsetThreshold": body.get("onsetThreshold", 0.5), "frameThreshold": body.get("frameThreshold", 0.3),
+    })
+    path = store.media_file(project["media"]["id"])
+
+    def work(job, progress):
+        res = pipeline.analyze(path, params, media_sha=project["media"]["sha256"], cache_dir=store.home() / "cache",
+                               progress=progress, cancel=job.cancelled)
+        return {"notes": [n for n in res["notes"] if phrase["start"] - 0.05 <= n["t"] <= phrase["end"] + 0.05],
+                "phraseId": phrase["id"]}
+
+    return jobs.submit("reanalyze", {"projectId": project_id, "phraseId": phrase["id"]}, work).to_json()
+
+
+# ------------------------------------------------------------------ exportación
+
+@app.post("/api/projects/{project_id}/export/{fmt}")
+async def export(project_id: str, fmt: str, req: Request):
+    try:
+        body = await req.json()
+    except Exception:
+        body = {}
+    project = body.get("project") or store.load_project(project_id)
+    if fmt == "video":
+        path = store.media_file(project["media"]["id"])
+
+        def work(job, progress):
+            out = exports.export_video(project, path, store.home() / "exports", progress, job.cancelled,
+                                       phrase_id=body.get("phraseId"))
+            return {"file": out.name, "url": f"/api/exports/{out.name}", "bytes": out.stat().st_size}
+
+        return jobs.submit("export_video", {"projectId": project_id}, work).to_json()
+    out = exports.export(project, fmt, store.home() / "exports")
+    return {"file": out.name, "url": f"/api/exports/{out.name}", "bytes": out.stat().st_size}
+
+
+@app.get("/api/exports/{name}")
+def get_export(name: str):
+    p = store.home() / "exports" / store.safe_name(name)
+    if not p.exists():
+        raise EngineError("not_found", "Exportación no encontrada.")
+    return FileResponse(p, filename=p.name)
+
+
+# ------------------------------------------------------------------ interfaz
+
+UI_DIR = Path(os.environ.get("INSTANTTABS_UI", Path(__file__).resolve().parents[2] / "app" / "dist"))
+if UI_DIR.exists():
+    app.mount("/", StaticFiles(directory=UI_DIR, html=True), name="ui")
+else:
+    @app.get("/")
+    def no_ui():
+        return Response("Interfaz no compilada. Ejecuta: cd app && npm install && npm run build", media_type="text/plain")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Servicio local de InstantTabs")
+    ap.add_argument("--port", type=int, default=int(os.environ.get("INSTANTTABS_PORT", 8765)))
+    ap.add_argument("--open", action="store_true", help="Abrir el navegador al arrancar")
+    args = ap.parse_args()
+    import uvicorn
+
+    if args.open:
+        import threading
+        import webbrowser
+
+        threading.Timer(1.2, lambda: webbrowser.open(f"http://127.0.0.1:{args.port}")).start()
+    print(f"InstantTabs {ENGINE_VERSION} en http://127.0.0.1:{args.port}  (datos en {store.home()})")
+    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()
