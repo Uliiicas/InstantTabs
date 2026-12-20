@@ -139,22 +139,37 @@ def infer(audio: np.ndarray, progress: Callable[[float], None] | None = None,
     return {k: unwrap_output(np.concatenate(v), original_length, n_overlapping_frames) for k, v in out.items()}
 
 
+_FRAME_TIMES: dict[int, np.ndarray] = {}
+
+
+def _frame_times(n_frames: int) -> np.ndarray:
+    t = _FRAME_TIMES.get(n_frames)
+    if t is None:
+        from basic_pitch.note_creation import model_frames_to_time
+
+        t = np.asarray(model_frames_to_time(n_frames), dtype=np.float64)
+        if len(_FRAME_TIMES) > 8:
+            _FRAME_TIMES.clear()
+        _FRAME_TIMES[n_frames] = t
+    return t
+
+
 def time_to_frame(t: float, n_frames: int) -> int:
     """Cuadro del modelo que corresponde a ``t`` (s del audio decodificado).
 
     Es la inversa de ``basic_pitch.note_creation.model_frames_to_time``, que es la que usa
     Basic Pitch para dar tiempo a las notas: cada ventana resta un pequeño desfase, así que
-    ``round(t * 86)`` se va desviando varios cuadros a lo largo del audio."""
-    from basic_pitch.constants import ANNOTATIONS_FPS
-    from basic_pitch.note_creation import model_frames_to_time
-
+    ``round(t * 86)`` se va desviando (unos 6 cuadros cada 10 s, más de 200 en 6 min). Por
+    eso se busca en la tabla completa de tiempos y no en una ventana alrededor de t·86."""
     if n_frames <= 0:
         return 0
-    guess = int(round(t * ANNOTATIONS_FPS))
-    lo = max(0, min(n_frames - 1, guess - 12))
-    hi = max(lo + 1, min(n_frames, guess + 13))
-    times = model_frames_to_time(hi)[lo:hi]
-    return lo + int(np.argmin(np.abs(times - t)))
+    times = _frame_times(n_frames)
+    i = int(np.searchsorted(times, t))
+    if i <= 0:
+        return 0
+    if i >= n_frames:
+        return n_frames - 1
+    return i if abs(times[i] - t) < abs(times[i - 1] - t) else i - 1
 
 
 def notes_from_output(output: dict[str, np.ndarray], onset_threshold: float = 0.5,

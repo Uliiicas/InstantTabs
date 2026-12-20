@@ -113,13 +113,13 @@ def _split_dur(units: int) -> list[tuple[int, str, int]]:
 def quantized_events(project: dict, sub: int = 4) -> tuple[list[dict], int]:
     """Agrupa notas por posición cuantizada (en semicorcheas) desde el primer pulso."""
     timing = project["timing"]
-    period = 60.0 / timing["bpm"]
-    first = timing["firstBeatSec"]
     offset = project["settings"].get("tabOffsetMs", 0) / 1000.0
     bar_units = timing.get("beatsPerBar", 4) * sub
     groups: dict[int, list[dict]] = {}
+    from .analysis import beat_position
+
     for n in sorted_notes(project):
-        pos = round((n["t"] + offset - first) / period * sub)
+        pos = round(beat_position(n["t"] + offset, timing) * sub)
         if pos < 0:
             pos = 0
         groups.setdefault(pos, []).append(n)
@@ -127,7 +127,8 @@ def quantized_events(project: dict, sub: int = 4) -> tuple[list[dict], int]:
     positions = sorted(groups)
     for i, pos in enumerate(positions):
         notes = groups[pos]
-        dur = max(1, round(max(n["dur"] for n in notes) / period * sub))
+        dur = max(1, round(max(beat_position(n["t"] + offset + n["dur"], timing)
+                                - beat_position(n["t"] + offset, timing) for n in notes) * sub))
         nxt = positions[i + 1] if i + 1 < len(positions) else None
         if nxt is not None:
             dur = min(dur, nxt - pos)
@@ -227,7 +228,6 @@ def export_pdf(project: dict, out_dir: Path) -> Path:
     timing = project["timing"]
     period = 60.0 / timing["bpm"]
     bpb = timing.get("beatsPerBar", 4)
-    first = timing["firstBeatSec"]
     offset = project["settings"].get("tabOffsetMs", 0) / 1000.0
     n_strings = len(project["settings"]["tuning"])
     line_gap = 9
@@ -253,7 +253,9 @@ def export_pdf(project: dict, out_dir: Path) -> Path:
         notes = [notes_by_id[i] for i in ph["noteIds"] if i in notes_by_id]
         if not notes:
             continue
-        beats = [(n["t"] + offset - first) / period for n in notes]
+        from .analysis import beat_position
+
+        beats = [beat_position(n["t"] + offset, timing) for n in notes]
         bar0 = int(min(beats) // bpb)
         bar1 = int(max(b + n["dur"] / period for b, n in zip(beats, notes)) // bpb) + 1
         bars_per_line = 2

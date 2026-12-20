@@ -261,13 +261,35 @@ def estimate_tempo(audio: np.ndarray, sr: int, offset: float, note_onsets: list[
     return result
 
 
-def quantize(events: list[dict], timing: dict, subdivision: int = 4) -> None:
+def beat_position(t: float, timing: dict) -> float:
+    """Posición en pulsos (0 = primer pulso) siguiendo los pulsos detectados.
+
+    En vivo el tempo se mueve: con una cuadrícula fija al BPM medio la tab exportada se
+    corría hasta dos pulsos a los dos minutos de Cliffs of Dover en vivo. Con los pulsos
+    detectados se interpola entre ellos y, fuera de ellos, se extrapola con el periodo medio."""
     period = 60.0 / timing["bpm"]
     first = timing["firstBeatSec"]
+    beats = [b for b in timing.get("beats") or [] if b >= first - period / 2]
+    if len(beats) < 4:
+        return (t - first) / period
+    b = np.asarray(beats, dtype=float)
+    # El pulso 0 es firstBeatSec: el primer pulso detectado queda a k pulsos de él.
+    k0 = round((b[0] - first) / period)
+    idx = np.arange(len(b), dtype=float) + k0
+    if t < b[0]:
+        return float(k0 + (t - b[0]) / period)
+    if t > b[-1]:
+        return float(idx[-1] + (t - b[-1]) / period)
+    return float(np.interp(t, b, idx))
+
+
+def quantize(events: list[dict], timing: dict, subdivision: int = 4) -> None:
+    period = 60.0 / timing["bpm"]
     for e in events:
-        beat = (e["t"] - first) / period
+        beat = beat_position(e["t"], timing)
         qb = round(beat * subdivision) / subdivision
-        qd = max(1 / subdivision, round(e["dur"] / period * subdivision) / subdivision)
+        end = beat_position(e["t"] + e["dur"], timing)
+        qd = max(1 / subdivision, round((end - beat) * subdivision) / subdivision)
         e["quant"] = {"beat": qb, "beats": qd, "errorMs": round((beat - qb) * period * 1000, 1)}
 
 
