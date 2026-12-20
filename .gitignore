@@ -10,3 +10,6 @@ engine/.venv/
 app/test-results/
 app/playwright-report/
 e2e/.fixtures/
+training/datos/
+training/modelos/
+training/work/
