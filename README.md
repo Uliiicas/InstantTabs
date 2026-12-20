@@ -6,6 +6,12 @@ Todo se procesa en tu equipo: sin cuentas, sin suscripción y sin servicios exte
 
 > La transcripción es una **estimación**. La cuerda y el traste salen solo del audio y nunca se presentan como certeza: todo lo estimado se marca y se puede corregir.
 
+## Demo en línea
+
+Hay una demo en GitHub Pages: https://uliiicas.github.io/InstantTabs/ . Muestra la interfaz de práctica (video, tablatura, mástil, bucles, velocidad, metrónomo, edición) con dos ejemplos de `samples/` ya analizados por el motor. Las ediciones se guardan en tu navegador. Analizar enlaces de YouTube o archivos propios, y exportar PDF, MIDI, MusicXML o video, necesita la app local, porque el motor corre en Python en tu equipo.
+
+La demo se publica sola con `.github/workflows/pages.yml` en cada cambio de `main`. Para regenerar los ejemplos: `PYTHONPATH=engine python scripts/generar_demo.py`; para construirla a mano: `scripts/construir_pages.sh`.
+
 ## Requisitos (macOS)
 
 ```bash

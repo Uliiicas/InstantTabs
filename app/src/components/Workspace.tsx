@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../api";
+import { api, mediaUrl } from "../api";
 import type { Calibration, NoteEvent, Project } from "../types";
 import { useHistory } from "../lib/history";
 import { Player } from "../lib/player";
@@ -341,7 +341,7 @@ export function Workspace({ initial, onClose }: Props) {
         {project.media.hasVideo ? (
           <video
             ref={mediaEl}
-            src={`/api/media/${project.media.id}/file`}
+            src={mediaUrl(project.media.id)}
             playsInline
             preload="auto"
             onClick={() => !calibrating && player.toggle()}
@@ -349,7 +349,7 @@ export function Workspace({ initial, onClose }: Props) {
           />
         ) : (
           <div className="audio-only">
-            <audio ref={mediaEl} src={`/api/media/${project.media.id}/file`} preload="auto" onError={() => setMediaErr("No se pudo cargar el audio.")} />
+            <audio ref={mediaEl} src={mediaUrl(project.media.id)} preload="auto" onError={() => setMediaErr("No se pudo cargar el audio.")} />
             <div style={{ fontSize: 40 }}>♪</div>
             <div>Proyecto de solo audio</div>
           </div>
