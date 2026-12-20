@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .features import IGNORE
+from .features import IGNORE, REAL_LEVEL
 from .model import export, load_head, split
 
 
@@ -69,7 +69,10 @@ def val_loss(head, val, w, max_batches=8):
 
 
 def train(train_root: Path, val_root: Path, work: Path, out: Path, steps_per_stage=500, final_steps=1000,
-          batch=16, lr=5e-4, l2sp=1e-3, seed=0, levels=range(0, 7), arch="head", schedule="curriculum"):
+          batch=16, lr=5e-4, l2sp=1e-3, seed=0, levels=range(0, 8), arch="head", schedule="curriculum",
+          real_frac=0.5):
+    """``real_frac``: si hay audio real (nivel 7, GuitarSet), fracción de cada lote que sale de ahí en todas
+    las etapas; el resto sigue el currículo sintético."""
     torch.manual_seed(seed)
     torch.set_num_threads(4)
     rng = np.random.default_rng(seed)
@@ -87,10 +90,10 @@ def train(train_root: Path, val_root: Path, work: Path, out: Path, steps_per_sta
     w = {"onset": 1.0, "note": 1.0, "contour": 0.5, "onset_pos": 4.0, "note_pos": 1.0, "contour_pos": 1.0}
     out.mkdir(parents=True, exist_ok=True)
     log = {"config": {"arch": arch, "schedule": schedule, "steps_per_stage": steps_per_stage, "final_steps": final_steps, "batch": batch, "lr": lr,
-                      "l2sp": l2sp, "weights": w, "levels": list(tr)}, "val_before": val_loss(head, va, w), "stages": []}
+                      "l2sp": l2sp, "weights": w, "levels": list(tr), "real_frac": real_frac}, "val_before": val_loss(head, va, w), "stages": []}
     print("val inicial", log["val_before"], flush=True)
 
-    musical = [k for k in tr if k > 0]
+    musical = [k for k in tr if 0 < k < REAL_LEVEL]
     if schedule == "curriculum":
         stages = [(k, steps_per_stage, lr) for k in musical] + [("todos", final_steps, lr / 3)]
     else:  # mezcla: mismo número de pasos, todos los niveles desde el principio
@@ -109,6 +112,8 @@ def train(train_root: Path, val_root: Path, work: Path, out: Path, steps_per_sta
                 lvs = [name if (not prev or rng.random() < 0.5) else int(rng.choice(prev)) for _ in range(batch)]
             if 0 in tr:  # ~10 % de ventanas sin notas en todas las etapas
                 lvs = [0 if rng.random() < 0.1 else lv for lv in lvs]
+            if REAL_LEVEL in tr:
+                lvs = [REAL_LEVEL if rng.random() < real_frac else lv for lv in lvs]
             parts = []
             for lv in set(lvs):
                 k = int(np.sum(np.array(lvs) == lv))
@@ -148,6 +153,7 @@ if __name__ == "__main__":
     ap.add_argument("--l2sp", type=float, default=1e-3)
     ap.add_argument("--arch", choices=["head", "refiner"], default="head")
     ap.add_argument("--schedule", choices=["curriculum", "mezcla"], default="curriculum")
+    ap.add_argument("--real-frac", type=float, default=0.5, help="fracción del lote con audio real (GuitarSet)")
     a = ap.parse_args()
     train(a.train, a.val, a.work, a.out, a.steps, a.final_steps, lr=a.lr, l2sp=a.l2sp, arch=a.arch,
-          schedule=a.schedule)
+          schedule=a.schedule, real_frac=a.real_frac)
