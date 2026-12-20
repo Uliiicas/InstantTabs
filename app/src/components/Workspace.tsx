@@ -4,7 +4,7 @@ import type { Calibration, NoteEvent, Project } from "../types";
 import { useHistory } from "../lib/history";
 import { Player } from "../lib/player";
 import * as ops from "../lib/projectOps";
-import { candidates, TECH_LABEL } from "../lib/music";
+import { candidates, stringBusy, TECH_LABEL } from "../lib/music";
 import { TabView } from "./TabView";
 import { Fretboard } from "./Fretboard";
 import { Transport, type TransportState } from "./Transport";
@@ -195,7 +195,9 @@ export function Workspace({ initial, onClose }: Props) {
           if (selected?.string) {
             e.preventDefault();
             const dir = e.key === "ArrowUp" ? -1 : 1;
-            const c = candidates(project.settings, selected.midi).find((x) => x.string === selected.string! + dir);
+            const c = candidates(project.settings, selected.midi)
+              .filter((x) => (dir < 0 ? x.string < selected.string! : x.string > selected.string!) && !stringBusy(notes, selected.t, x.string, selected.id))
+              .sort((a, b) => Math.abs(a.string - selected.string!) - Math.abs(b.string - selected.string!))[0];
             if (c) commit((p) => ops.setPosition(p, selected.id, c.string, c.fret));
           }
           break;
@@ -232,8 +234,11 @@ export function Workspace({ initial, onClose }: Props) {
         case "n":
         case "N": {
           const r = ops.addNote(project, +(player.time - offset).toFixed(3), selected?.string ?? 1, selected?.fret ?? 5);
-          hist.commit(r.project);
-          setSelectedId(r.id);
+          if (!r.id) setToast("No hay cuerda libre para otra nota en este instante.");
+          else {
+            hist.commit(r.project);
+            setSelectedId(r.id);
+          }
           break;
         }
         case "Delete":
@@ -252,7 +257,7 @@ export function Workspace({ initial, onClose }: Props) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [player, hist, commit, selected, phraseIdx, phrase, goPhrase, st, setTransport, project, offset]);
+  }, [player, hist, commit, selected, phraseIdx, phrase, goPhrase, st, setTransport, project, offset, notes]);
 
   // ---------------------------------------------------------------- comparación de versiones
   const diff = useMemo(() => {

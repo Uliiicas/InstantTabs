@@ -1,0 +1,54 @@
+# Contrato de eventos y proyecto (schemaVersion 1)
+
+Fuente de verdad compartida por el motor (`engine/instanttabs`) y la interfaz (`app/src/types.ts`). Tiempos en **segundos del medio original**. Cuerdas numeradas desde **1 = la más aguda** (línea superior de la tablatura). `tuning` va de grave a aguda en MIDI. `fret` es relativo a la cejilla (altura sonora = `tuning[n − string] + capo + fret`).
+
+## Evento de nota
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | string | Estable: `n_` + sha1(ms de inicio, altura). Las notas añadidas a mano usan `n_u…` |
+| `t`, `dur` | número | Inicio expresivo y duración (s) |
+| `quant` | `{beat, beats, errorMs}` | Posición en la cuadrícula (semicorcheas) sin perder el tiempo expresivo |
+| `midi` | entero 0–127 | |
+| `velocity`, `confidence` | 0–1 | Confianza de la transcripción |
+| `pitchCurve` | `[[dt, cents], …]` | Relativa a la altura nominal |
+| `techniques` | `[{type, confidence, estimated, cents?, rateHz?}]` | `bend, release, vibrato, slide_up, slide_down, hammer, pull` |
+| `string`, `fret` | entero o null | null si `outOfRange` (fuera del instrumento) o `unplayable` (no cabe en una cuerda libre del acorde) |
+| `fingeringConfidence` | 0–0,85 (1 si la confirma el usuario) | |
+| `alternatives` | `[{string, fret}]` | Otras digitaciones plausibles |
+| `provenance` | `audio` \| `audiovisual` \| `user` | |
+| `edited`, `original` | bool, objeto | `original` guarda la estimación para poder restaurarla |
+| `legatoFrom` | id | Nota de origen de un hammer-on o pull-off |
+
+## Frase
+
+`{id, start, end, noteIds, title, key, scale, tonic, scaleSteps, keyConfidence, techniques, hint, estimated}`
+
+## Proyecto
+
+```
+{ schemaVersion, engineVersion, id: "p_<12 hex>", title, createdAt, updatedAt,
+  media: {id, fileName, sha256, durationSec, hasAudio, hasVideo, width, height, fps, sourceUrl},
+  settings: {tuning, capo, frets, mode, trimStart, trimEnd, leftHanded, tabOffsetMs, mirrorVideo},
+  timing: {bpm, beatsPerBar, beatUnit, firstBeatSec, beats, confidence, source: estimated|user},
+  key, versions: {<id>: {id, label, source, createdAt, engine, params, notes, phrases, warnings}},
+  activeVersion, stems: {guitar: {url, offsetSec, model, label}}, calibration }
+```
+
+El servidor valida tipos y rangos en cada PUT, importación y exportación, y rechaza un `schemaVersion` más nuevo que el suyo.
+
+## API local (127.0.0.1)
+
+| Método | Ruta | Uso |
+|---|---|---|
+| GET | `/api/health` | FFmpeg, modelo (versión y huella), yt-dlp, separador, visión |
+| POST | `/api/media` | Subida de archivo (multipart) |
+| POST | `/api/media/url` | `{url}` → trabajo de descarga |
+| GET | `/api/media/{id}/file` | Medio con soporte de `Range` |
+| POST | `/api/jobs` | `{mediaId, params, title}` → trabajo de análisis |
+| GET/DELETE | `/api/jobs/{id}` | Estado / cancelar |
+| GET/PUT | `/api/projects/{id}` | Leer / guardar |
+| POST | `/api/projects/import` · `/{id}/relink` · `/{id}/reanalyze` | Importar, revincular, recalcular una frase |
+| POST | `/api/projects/{id}/export/{json\|pdf\|midi\|musicxml\|video}` | Exportar (video = trabajo) |
+
+Errores: `{"error": {"code", "message" (en español), "detail"}}`.

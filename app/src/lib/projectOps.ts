@@ -1,7 +1,7 @@
 // Operaciones puras de edición sobre el proyecto. Cada una devuelve un proyecto nuevo
 // (inmutable) para que deshacer/rehacer sea un simple cambio de referencia.
 import type { NoteEvent, Phrase, Project, Technique, TechniqueType, Version } from "../types";
-import { candidates, midiAt } from "./music";
+import { candidates, midiAt, stringBusy } from "./music";
 
 export function activeVersion(p: Project): Version {
   return p.versions[p.activeVersion];
@@ -68,7 +68,10 @@ export function setPosition(p: Project, id: string, string: number, fret: number
 export function setPitch(p: Project, id: string, midi: number): Project {
   const n = activeVersion(p).notes.find((x) => x.id === id);
   if (!n) return p;
-  const cands = candidates(p.settings, midi);
+  midi = Math.max(0, Math.min(127, Math.round(midi)));
+  if (midi === n.midi) return p;
+  const others = activeVersion(p).notes;
+  const cands = candidates(p.settings, midi).filter((c) => !stringBusy(others, n.t, c.string, n.id));
   if (!cands.length) return updateNote(p, id, { midi, string: null, fret: null, outOfRange: true, alternatives: [] });
   const curFret = n.fret ?? 5;
   const best = [...cands].sort(
@@ -107,9 +110,18 @@ export function deleteNote(p: Project, id: string): Project {
   });
 }
 
+/** Añade una nota. Si la cuerda pedida ya tiene una nota atacada a la vez, usa otra cuerda libre
+ * con la misma altura; si no hay ninguna, no añade nada (id vacío). */
 export function addNote(p: Project, t: number, string: number, fret: number, dur = 0.25): { project: Project; id: string } {
-  const id = newId("n");
   const midi = midiAt(p.settings, string, fret);
+  const existing = activeVersion(p).notes;
+  if (stringBusy(existing, t, string)) {
+    const alt = candidates(p.settings, midi).find((c) => !stringBusy(existing, t, c.string));
+    if (!alt) return { project: p, id: "" };
+    string = alt.string;
+    fret = alt.fret;
+  }
+  const id = newId("n");
   const note: NoteEvent = {
     id,
     t,

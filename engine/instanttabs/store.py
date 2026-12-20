@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -23,7 +24,11 @@ def home() -> Path:
 
 
 def safe_name(name: str) -> str:
-    name = re.sub(r"[^\w.\- ]+", "_", name, flags=re.UNICODE).strip() or "medio"
+    name = Path(str(name).replace("\\", "/")).name
+    name = re.sub(r"[^\w.\- ]+", "_", name, flags=re.UNICODE).strip(" .") or "medio"
+    stem, dot, ext = name.rpartition(".")
+    if dot and 1 <= len(ext) <= 5:
+        return stem[:110].rstrip(" .") + "." + ext  # conserva la extensión
     return name[:120]
 
 
@@ -97,28 +102,75 @@ def new_project(media_meta: dict, version: dict, title: str | None = None) -> di
 
 
 def migrate(project: dict) -> dict:
+    if not isinstance(project, dict):
+        raise EngineError("bad_project", "El proyecto debe ser un objeto JSON.")
     v = project.get("schemaVersion", 0)
+    if not isinstance(v, int) or isinstance(v, bool):
+        raise EngineError("bad_project", "schemaVersion no válida.")
     if v > PROJECT_SCHEMA_VERSION:
         raise EngineError("schema_newer", "El proyecto se creó con una versión más nueva de InstantTabs.")
     project["schemaVersion"] = PROJECT_SCHEMA_VERSION
     return project
 
 
-def validate_project(project: dict) -> None:
+def _finite(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def validate_project(project) -> None:
+    def bad(msg: str):
+        raise EngineError("bad_project", msg)
+
+    if not isinstance(project, dict):
+        bad("El proyecto debe ser un objeto JSON.")
     for key in ("id", "media", "settings", "timing", "versions", "activeVersion"):
         if key not in project:
-            raise EngineError("bad_project", f"Proyecto incompleto: falta «{key}».")
+            bad(f"Proyecto incompleto: falta «{key}».")
+    if not isinstance(project["id"], str) or not re.fullmatch(r"p_[0-9a-f]{12}", project["id"]):
+        bad("Identificador de proyecto no válido.")
+    sv = project.get("schemaVersion", PROJECT_SCHEMA_VERSION)
+    if not isinstance(sv, int) or isinstance(sv, bool) or sv < 0:
+        bad("schemaVersion no válida.")
+    if sv > PROJECT_SCHEMA_VERSION:
+        raise EngineError("schema_newer", "El proyecto se creó con una versión más nueva de InstantTabs.")
+    if not isinstance(project["media"], dict) or not isinstance(project["media"].get("id"), str):
+        bad("Referencia al medio no válida.")
+    st = project["settings"]
+    if not isinstance(st, dict) or not isinstance(st.get("tuning"), list) or not 4 <= len(st["tuning"]) <= 8:
+        bad("Ajustes no válidos (afinación).")
+    if not all(_finite(x) for x in st["tuning"]) or not _finite(st.get("capo", 0)) or not _finite(st.get("frets", 24)):
+        bad("Ajustes no válidos.")
+    if not _finite(st.get("tabOffsetMs", 0)):
+        bad("Desfase no válido.")
+    tm = project["timing"]
+    if not isinstance(tm, dict) or not _finite(tm.get("bpm")) or not 20 <= tm["bpm"] <= 400:
+        bad("El tempo debe estar entre 20 y 400 BPM.")
+    if not _finite(tm.get("firstBeatSec", 0)) or not isinstance(tm.get("beatsPerBar", 4), int) or not 1 <= tm.get("beatsPerBar", 4) <= 16:
+        bad("Cuadrícula de tempo no válida.")
+    if not isinstance(project["versions"], dict) or not isinstance(project["activeVersion"], str):
+        bad("Versiones no válidas.")
     if project["activeVersion"] not in project["versions"]:
-        raise EngineError("bad_project", "La versión activa no existe en el proyecto.")
+        bad("La versión activa no existe en el proyecto.")
     for ver in project["versions"].values():
+        if not isinstance(ver, dict) or not isinstance(ver.get("notes", []), list) or not isinstance(ver.get("phrases", []), list):
+            bad("Versión no válida.")
         ids = set()
         for n in ver.get("notes", []):
+            if not isinstance(n, dict):
+                bad("Nota no válida.")
             for k in ("id", "t", "dur", "midi"):
                 if k not in n:
-                    raise EngineError("bad_project", f"Nota sin «{k}».")
+                    bad(f"Nota sin «{k}».")
+            if not (_finite(n["t"]) and _finite(n["dur"]) and n["t"] >= 0 and n["dur"] >= 0):
+                bad(f"Tiempo no válido en la nota {n['id']}.")
+            if not isinstance(n["midi"], int) or isinstance(n["midi"], bool) or not 0 <= n["midi"] <= 127:
+                bad(f"Altura fuera del rango MIDI (0–127) en la nota {n['id']}.")
             if n["id"] in ids:
-                raise EngineError("bad_project", f"Identificador de nota duplicado: {n['id']}.")
+                bad(f"Identificador de nota duplicado: {n['id']}.")
             ids.add(n["id"])
+        for ph in ver.get("phrases", []):
+            if not isinstance(ph, dict) or not isinstance(ph.get("noteIds", []), list):
+                bad("Frase no válida.")
 
 
 def save_project(project: dict) -> dict:

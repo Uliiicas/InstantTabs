@@ -1,8 +1,8 @@
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { NoteEvent, Phrase, Settings } from "../types";
 import type { Player } from "../lib/player";
 import { DOUBLE_INLAYS, fretCenter, fretX, INLAYS } from "../lib/fretboard";
-import { openMidi } from "../lib/music";
+import { guessScale, NOTE_NAMES, openMidi } from "../lib/music";
 
 interface Props {
   settings: Settings;
@@ -39,28 +39,47 @@ export const Fretboard = memo(function Fretboard({ settings, phrase, notes, play
   };
   const sy = (s: number) => Y0 + ((s - 1) * FH) / (nStr - 1);
 
+  // Cuántas notas de la frase ya empezaron: solo cambia en cada ataque (no en cada fotograma).
+  const sorted = useMemo(() => [...notes].sort((a, b) => a.t - b.t), [notes]);
+  const [heardCount, setHeardCount] = useState(0);
+  useEffect(() => {
+    const upd = (t: number) => {
+      let k = 0;
+      while (k < sorted.length && sorted[k].t + offset <= t + 0.01) k++;
+      setHeardCount((c) => (c === k ? c : k));
+    };
+    upd(player.time);
+    return player.on(upd);
+  }, [sorted, offset, player]);
+
+  const heard = useMemo(() => sorted.slice(0, heardCount), [sorted, heardCount]);
+  // Escala estimada con lo que ya sonó en la frase; se actualiza a medida que avanza.
+  const guess = useMemo(() => guessScale(heard, phrase?.tonic ?? null), [heard, phrase?.tonic]);
+
+  // Zona de la mano: últimas notas tocadas y las próximas que vienen.
   const hand = useMemo(() => {
-    const fr = notes.filter((n) => n.fret != null && n.fret > 0).map((n) => n.fret as number);
+    const around = [...heard.slice(-6), ...sorted.slice(heardCount, heardCount + 3)];
+    const fr = around.filter((n) => n.fret != null && n.fret > 0).map((n) => n.fret as number);
     if (!fr.length) return null;
     return { lo: Math.min(...fr), hi: Math.max(...fr) };
-  }, [notes]);
+  }, [heard, sorted, heardCount]);
 
+  // Solo se marca la escala alrededor de la mano, no en todo el diapasón.
   const scaleDots = useMemo(() => {
-    if (!phrase || phrase.tonic == null || !phrase.scaleSteps) return [];
-    const set = new Set(phrase.scaleSteps.map((s) => (phrase.tonic! + s) % 12));
-    const out: { s: number; f: number; tonic: boolean; inHand: boolean }[] = [];
+    if (!guess || !hand) return [];
+    const set = new Set(guess.steps.map((s) => (guess.tonic + s) % 12));
+    const lo = Math.max(0, hand.lo - 2);
+    const hi = Math.min(frets, hand.hi + 2);
+    const out: { s: number; f: number; tonic: boolean }[] = [];
     for (let s = 1; s <= nStr; s++) {
       const om = openMidi(settings, s);
-      for (let f = 0; f <= frets; f++) {
+      for (let f = lo; f <= hi; f++) {
         const pc = (om + f) % 12;
-        if (set.has(pc)) {
-          const inHand = !!hand && f >= hand.lo - 1 && f <= hand.hi + 1;
-          out.push({ s, f, tonic: pc === phrase.tonic, inHand });
-        }
+        if (set.has(pc)) out.push({ s, f, tonic: pc === guess.tonic });
       }
     }
     return out;
-  }, [phrase, settings, nStr, frets, hand]);
+  }, [guess, hand, settings, nStr, frets]);
 
   useEffect(() => {
     const apply = (t: number) => {
@@ -115,10 +134,10 @@ export const Fretboard = memo(function Fretboard({ settings, phrase, notes, play
         {Array.from({ length: nStr }, (_, i) => (
           <line key={i} x1={Math.min(fx(0), fx(frets))} x2={Math.max(fx(0), fx(frets))} y1={sy(i + 1)} y2={sy(i + 1)} stroke="#a7b1c6" strokeWidth={1 + (i * 1.4) / (nStr - 1)} />
         ))}
-        {scaleDots.map(({ s, f, tonic, inHand }) => {
+        {scaleDots.map(({ s, f, tonic }) => {
           const x = cx(f);
           const y = sy(s);
-          const op = inHand || !hand ? 1 : 0.35;
+          const op = 1;
           return tonic ? (
             <rect
               key={`${s}-${f}`}
@@ -171,7 +190,12 @@ export const Fretboard = memo(function Fretboard({ settings, phrase, notes, play
           <svg width="18" height="18"><circle cx="9" cy="9" r="7" fill="#22d3ee" /></svg> nota activa
         </span>
         <span>
-          <svg width="18" height="18"><circle cx="9" cy="9" r="6" fill="none" stroke="#6ee7b7" strokeWidth="2.2" /></svg> escala{phrase?.scale ? `: ${phrase.scale}` : ""}
+          <svg width="18" height="18"><circle cx="9" cy="9" r="6" fill="none" stroke="#6ee7b7" strokeWidth="2.2" /></svg>{" "}
+          <span data-testid="scale-now">
+            {guess
+              ? `Escala ahora: ${NOTE_NAMES[guess.tonic]} ${guess.scale} (probable, ${guess.heard} notas)`
+              : "Escala: se mostrará cuando suenen al menos 3 alturas distintas de la frase"}
+          </span>
         </span>
         <span>
           <svg width="18" height="18"><rect x="4" y="4" width="10" height="10" transform="rotate(45 9 9)" fill="none" stroke="#fb7185" strokeWidth="2.2" /></svg> tónica

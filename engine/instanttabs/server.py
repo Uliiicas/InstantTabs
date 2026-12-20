@@ -35,6 +35,35 @@ async def engine_error(_: Request, exc: EngineError):
     return JSONResponse(status_code=status, content={"error": exc.to_json()})
 
 
+@app.exception_handler(Exception)
+async def unexpected_error(_: Request, exc: Exception):
+    import traceback
+
+    traceback.print_exception(type(exc), exc, exc.__traceback__)
+    return JSONResponse(status_code=500, content={"error": {"code": "internal", "message": "Error interno del motor.",
+                                                            "detail": type(exc).__name__}})
+
+
+async def body_dict(req: Request, required: bool = True) -> dict:
+    """Lee el cuerpo JSON y exige un objeto; cualquier otra cosa es un 400 claro."""
+    try:
+        raw = await req.body()
+        if not raw and not required:
+            return {}
+        data = json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError, RecursionError):
+        raise EngineError("bad_request", "El cuerpo de la petición no es JSON válido.") from None
+    if not isinstance(data, dict):
+        raise EngineError("bad_request", "El cuerpo de la petición debe ser un objeto JSON.")
+    return data
+
+
+def _str(v, name: str) -> str:
+    if not isinstance(v, str):
+        raise EngineError("bad_request", f"«{name}» debe ser texto.")
+    return v
+
+
 # ------------------------------------------------------------------ estado
 
 @app.get("/api/health")
@@ -61,6 +90,8 @@ def health():
 
 def _register_media(path: Path, file_name: str, extra: dict | None = None) -> dict:
     info = media.probe(path)
+    if not info.duration or info.duration <= 0:
+        raise EngineError("corrupt_media", "No se pudo leer la duración del medio: parece dañado.")
     sha = media.sha256_file(path)
     mid = sha[:16]
     ext = path.suffix.lower() or ".bin"
@@ -114,8 +145,8 @@ async def upload_media(file: UploadFile = File(...)):
 
 @app.post("/api/media/url")
 async def import_url(req: Request):
-    body = await req.json()
-    url = (body.get("url") or "").strip()
+    body = await body_dict(req)
+    url = _str(body.get("url") or "", "url").strip()
     if not links.classify(url):
         raise EngineError("bad_url", "Enlace no compatible. Pega un enlace de YouTube (o de un reel público de Instagram).")
 
@@ -155,12 +186,14 @@ def stem_file(media_id: str, stem: str):
 
 @app.post("/api/jobs")
 async def create_job(req: Request):
-    body = await req.json()
-    media_id = body.get("mediaId", "")
+    body = await body_dict(req)
+    media_id = _str(body.get("mediaId", ""), "mediaId")
     params = pipeline.normalize_params(body.get("params"))
+    title = body.get("title")
+    if title is not None and not isinstance(title, str):
+        raise EngineError("bad_request", "El título debe ser texto.")
     meta = store.load_media_meta(media_id)
     path = store.media_file(media_id)
-    title = body.get("title")
 
     def work(job, progress):
         audio_path = None
@@ -223,10 +256,12 @@ def get_project(project_id: str):
 
 @app.put("/api/projects/{project_id}")
 async def put_project(project_id: str, req: Request):
-    body = await req.json()
+    body = await body_dict(req)
     if body.get("id") != project_id:
         raise EngineError("bad_project", "El identificador no coincide.")
-    body.get("media", {}).pop("missing", None)
+    store.validate_project(body)
+    body = store.migrate(body)
+    body["media"].pop("missing", None)
     return {"ok": True, "updatedAt": store.save_project(body)["updatedAt"]}
 
 
@@ -234,10 +269,12 @@ async def put_project(project_id: str, req: Request):
 async def import_project(file: UploadFile = File(...)):
     try:
         data = json.loads(await file.read())
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as exc:
         raise EngineError("bad_project", "El archivo no es un proyecto de InstantTabs válido.") from exc
-    data = store.migrate(data)
+    if not isinstance(data, dict) or not isinstance(data.get("id"), str) or not data["id"].startswith("p_"):
+        raise EngineError("bad_project", "El archivo no es un proyecto de InstantTabs válido.")
     store.validate_project(data)
+    data = store.migrate(data)
     if store.project_path(data["id"]).exists():
         data["id"] = "p_" + os.urandom(6).hex()
     store.save_project(data)
@@ -263,7 +300,7 @@ async def relink(project_id: str, file: UploadFile = File(...)):
 @app.post("/api/projects/{project_id}/reanalyze")
 async def reanalyze_phrase(project_id: str, req: Request):
     """Recalcula una frase con otros parámetros conservando las notas editadas."""
-    body = await req.json()
+    body = await body_dict(req)
     project = store.load_project(project_id)
     ver = project["versions"][project["activeVersion"]]
     phrase = next((p for p in ver["phrases"] if p["id"] == body.get("phraseId")), None)
@@ -291,11 +328,9 @@ async def reanalyze_phrase(project_id: str, req: Request):
 
 @app.post("/api/projects/{project_id}/export/{fmt}")
 async def export(project_id: str, fmt: str, req: Request):
-    try:
-        body = await req.json()
-    except Exception:
-        body = {}
+    body = await body_dict(req, required=False)
     project = body.get("project") or store.load_project(project_id)
+    store.validate_project(project)
     if fmt == "video":
         path = store.media_file(project["media"]["id"])
 
@@ -312,7 +347,7 @@ async def export(project_id: str, fmt: str, req: Request):
 @app.get("/api/exports/{name}")
 def get_export(name: str):
     p = store.home() / "exports" / store.safe_name(name)
-    if not p.exists():
+    if not p.is_file():
         raise EngineError("not_found", "Exportación no encontrada.")
     return FileResponse(p, filename=p.name)
 

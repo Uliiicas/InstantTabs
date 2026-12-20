@@ -4,16 +4,16 @@
   },
   "desfase_1x": {
     "muestras": 360,
-    "medianaMs": 5.706999999999907,
-    "p95Ms": 6.230000000000402,
-    "maxMs": 104.96900000000004,
+    "medianaMs": 5.2280000000002325,
+    "p95Ms": 5.770000000000053,
+    "maxMs": 95.13300000000001,
     "rate": 1
   },
   "desfase_0.5x": {
     "muestras": 360,
-    "medianaMs": 9.68300000000033,
-    "p95Ms": 12.049000000000198,
-    "maxMs": 81.425,
+    "medianaMs": 10.113000000000039,
+    "p95Ms": 12.478999999999907,
+    "maxMs": 74.80299999999998,
     "rate": 0.5
   },
   "bucle": {
@@ -22,12 +22,15 @@
       "b": 9.0564
     },
     "min": 5.7504,
-    "max": 9.056286,
+    "max": 9.056196,
     "loops": 10
   },
   "edicion": {
     "nota": "n_7676abfa30",
     "traste": 10,
     "musicxml": true
+  },
+  "escalaProgresiva": {
+    "casillasMarcadas": 22
   }
 }

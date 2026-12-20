@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import time
 from pathlib import Path
 from typing import Callable
@@ -29,22 +30,44 @@ DEFAULT_PARAMS = {
 }
 
 
+def _num(v, name: str, lo: float, hi: float, integer: bool = False):
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        raise EngineError("bad_params", f"Parámetro «{name}» no válido.") from None
+    if not math.isfinite(x) or not lo <= x <= hi:
+        raise EngineError("bad_params", f"«{name}» debe estar entre {lo:g} y {hi:g}.")
+    if integer:
+        if x != int(x):
+            raise EngineError("bad_params", f"«{name}» debe ser un número entero.")
+        return int(x)
+    return x
+
+
 def normalize_params(p: dict | None) -> dict:
+    if p is None:
+        p = {}
+    if not isinstance(p, dict):
+        raise EngineError("bad_params", "Los parámetros deben ser un objeto.")
     out = dict(DEFAULT_PARAMS)
-    for k, v in (p or {}).items():
+    for k, v in p.items():
         if k in out:
             out[k] = v
-    out["tuning"] = [int(x) for x in out["tuning"]]
-    if not 4 <= len(out["tuning"]) <= 8:
+    if out["mode"] not in ("solo", "band"):
+        raise EngineError("bad_params", "Modo no válido (solo o band).")
+    tuning = out["tuning"]
+    if not isinstance(tuning, list) or not 4 <= len(tuning) <= 8:
         raise EngineError("bad_params", "La afinación debe tener entre 4 y 8 cuerdas.")
-    out["capo"] = int(out["capo"])
-    out["frets"] = int(out["frets"])
-    if not 0 <= out["capo"] < out["frets"]:
-        raise EngineError("bad_params", "La cejilla debe estar entre 0 y el número de trastes.")
-    out["trimStart"] = max(0.0, float(out["trimStart"] or 0))
-    out["trimEnd"] = float(out["trimEnd"]) if out["trimEnd"] not in (None, "") else None
+    out["tuning"] = [_num(x, "afinación", 12, 96, integer=True) for x in tuning]
+    out["frets"] = _num(out["frets"], "trastes", 12, 30, integer=True)
+    out["capo"] = _num(out["capo"], "cejilla", 0, out["frets"] - 1, integer=True)
+    out["trimStart"] = _num(out["trimStart"] or 0, "inicio del recorte", 0, 86400)
+    out["trimEnd"] = None if out["trimEnd"] in (None, "") else _num(out["trimEnd"], "fin del recorte", 0, 86400)
     if out["trimEnd"] is not None and out["trimEnd"] <= out["trimStart"] + 0.2:
         raise EngineError("bad_params", "El recorte debe durar al menos 0,2 s.")
+    out["onsetThreshold"] = _num(out["onsetThreshold"], "sensibilidad de ataques", 0.05, 0.95)
+    out["frameThreshold"] = _num(out["frameThreshold"], "umbral de notas", 0.05, 0.95)
+    out["useStem"] = bool(out["useStem"])
     return out
 
 
@@ -126,7 +149,7 @@ def analyze(path: Path, params: dict | None = None, *, media_sha: str | None = N
 
     prog("analyze", 0.45, "Calculando digitación")
     inst = fingering.Instrument(p["tuning"], p["capo"], p["frets"])
-    fingering.assign(events, inst)
+    fingering.assign(events, inst, cancel=cancel)
     for e in events:
         src_e = e.pop("_legato_from", None)
         if src_e is not None:
@@ -147,6 +170,8 @@ def analyze(path: Path, params: dict | None = None, *, media_sha: str | None = N
         warnings.append("Modo banda sin pista separada: la transcripción puede incluir notas de otros instrumentos.")
     if any(e.get("outOfRange") for e in events):
         warnings.append("Hay notas fuera del rango del instrumento con esta afinación y cejilla.")
+    if any(e.get("unplayable") for e in events):
+        warnings.append("Algunas notas simultáneas no caben en cuerdas distintas: quedan sin cuerda para que las revises.")
 
     result = {
         "id": f"v_audio_{key[:8]}",

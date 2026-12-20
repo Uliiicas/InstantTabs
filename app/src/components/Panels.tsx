@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api, ApiError, pollJob } from "../api";
 import type { Job, NoteEvent, Phrase, Project, TechniqueType } from "../types";
 import * as ops from "../lib/projectOps";
-import { candidates, formatTime, noteName, parseNote, TECH_LABEL } from "../lib/music";
+import { candidates, formatTime, noteName, parseNote, stringBusy, TECH_LABEL } from "../lib/music";
 import type { Player } from "../lib/player";
 
 type Commit = (fn: (p: Project) => Project) => void;
@@ -89,10 +89,10 @@ export function Inspector({
             <label>Altura</label>
             <div className="row">
               <strong>{noteName(note.midi)}</strong>
-              <button onClick={() => commit((p) => ops.setPitch(p, note.id, note.midi - 1))} aria-label="Bajar semitono">
+              <button onClick={() => commit((p) => ops.setPitch(p, note.id, note.midi - 1))} aria-label="Bajar semitono" disabled={note.midi <= 0}>
                 −1
               </button>
-              <button onClick={() => commit((p) => ops.setPitch(p, note.id, note.midi + 1))} aria-label="Subir semitono">
+              <button onClick={() => commit((p) => ops.setPitch(p, note.id, note.midi + 1))} aria-label="Subir semitono" disabled={note.midi >= 127}>
                 +1
               </button>
               <input
@@ -139,13 +139,19 @@ export function Inspector({
             </div>
           </div>
           {note.outOfRange && <div className="warn small">Nota fuera del rango con esta afinación y cejilla.</div>}
+          {!note.outOfRange && note.string == null && (
+            <div className="warn small">Sin cuerda asignada: otra nota simultánea ocupa sus cuerdas posibles. Elige una cuerda o elimínala.</div>
+          )}
+          {note.string != null && stringBusy(ops.activeVersion(project).notes, note.t, note.string, note.id) && (
+            <div className="error small">Otra nota suena a la vez en esta cuerda: dos notas simultáneas no caben en una cuerda.</div>
+          )}
           {candidates(s, note.midi).length > 1 && (
             <div className="row small">
               <span className="muted">Otras digitaciones:</span>
               {candidates(s, note.midi)
                 .filter((c) => c.string !== note.string)
                 .map((c) => (
-                  <button key={c.string} onClick={() => commit((p) => ops.setPosition(p, note.id, c.string, c.fret))}>
+                  <button key={c.string} disabled={stringBusy(ops.activeVersion(project).notes, note.t, c.string, note.id)} onClick={() => commit((p) => ops.setPosition(p, note.id, c.string, c.fret))}>
                     {c.string}ª cuerda, traste {c.fret}
                     {note.alternatives?.[0]?.string === c.string ? " (alternativa plausible)" : ""}
                   </button>
@@ -186,13 +192,13 @@ export function Inspector({
           onClick={() => {
             const st = note?.string ?? 1;
             const fr = note?.fret ?? 5;
-            let newId = "";
-            commit((p) => {
-              const r = ops.addNote(p, +(player.time - offset).toFixed(3), st, fr);
-              newId = r.id;
-              return r.project;
-            });
-            setTimeout(() => onSelect(newId), 0);
+            const r = ops.addNote(project, +(player.time - offset).toFixed(3), st, fr);
+            if (!r.id) {
+              setErr("No hay cuerda libre para otra nota en este instante.");
+              return;
+            }
+            commit(() => r.project);
+            onSelect(r.id);
           }}
         >
           + Nota en el cursor

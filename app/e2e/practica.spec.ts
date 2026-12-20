@@ -175,3 +175,16 @@ test("pantalla pequeña: vistas apiladas y transporte al alcance", async ({ page
   expect(tr!.y + tr!.height).toBeLessThanOrEqual(845);
   await page.screenshot({ path: "e2e/.results/movil.png" });
 });
+
+test("el mástil revela la escala estimada a medida que avanza la frase, solo cerca de la mano", async ({ page }) => {
+  await importAndAnalyze(page);
+  await page.evaluate(() => (window as any).__instanttabs.player.seek(0.1));
+  await expect(page.getByTestId("scale-now")).toContainText("se mostrará");
+  expect(await page.locator('[data-kind="scale"], [data-kind="tonic"]').count()).toBe(0);
+  await page.evaluate(() => (window as any).__instanttabs.player.seek(2.5));
+  await expect(page.getByTestId("scale-now")).toContainText("La pentatónica menor");
+  const frets = await page.$$eval('[data-kind="scale"], [data-kind="tonic"]', (els) => els.length);
+  expect(frets).toBeGreaterThan(0);
+  expect(frets).toBeLessThan(30); // no todo el diapasón (serían >60 casillas)
+  results.escalaProgresiva = { casillasMarcadas: frets };
+});

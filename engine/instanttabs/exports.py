@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import time
+import uuid
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -25,10 +26,13 @@ def sorted_notes(project: dict) -> list[dict]:
 
 def base_name(project: dict, ext: str) -> str:
     stem = re.sub(r"[^\w\-]+", "_", project.get("title") or "proyecto", flags=re.UNICODE).strip("_")[:60] or "proyecto"
-    return f"{stem}_{project['id'][-6:]}_{time.strftime('%Y%m%d-%H%M%S')}.{ext}"
+    return f"{stem}_{project['id'][-6:]}_{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}.{ext}"
 
 
 def export(project: dict, fmt: str, out_dir: Path) -> Path:
+    from .store import validate_project
+
+    validate_project(project)
     out_dir.mkdir(parents=True, exist_ok=True)
     fn = {"json": export_json, "midi": export_midi, "musicxml": export_musicxml, "pdf": export_pdf}.get(fmt)
     if not fn:
@@ -87,6 +91,10 @@ def export_midi(project: dict, out_dir: Path) -> Path:
 
 # ------------------------------------------------------------------ MusicXML
 
+def _xml_text(s: str) -> str:
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(s))
+
+
 DUR_TYPES = [(16, "whole", 0), (12, "half", 1), (8, "half", 0), (6, "quarter", 1), (4, "quarter", 0),
              (3, "eighth", 1), (2, "eighth", 0), (1, "16th", 0)]
 
@@ -139,7 +147,7 @@ def export_musicxml(project: dict, out_dir: Path) -> Path:
              '<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" '
              '"http://www.musicxml.org/dtds/partwise.dtd">',
              '<score-partwise version="4.0">',
-             f'<work><work-title>{escape(project.get("title") or "InstantTabs")}</work-title></work>',
+             f'<work><work-title>{escape(_xml_text(project.get("title") or "InstantTabs"))}</work-title></work>',
              '<identification><encoding><software>InstantTabs</software></encoding></identification>',
              '<part-list><score-part id="P1"><part-name>Guitarra</part-name></score-part></part-list>',
              '<part id="P1">']

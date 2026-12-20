@@ -25,6 +25,11 @@ export function openMidi(s: Settings, string: number): number {
   return s.tuning[s.tuning.length - string] + s.capo;
 }
 
+/** ¿Hay otra nota atacada a la vez (±35 ms) en esa cuerda? Dos notas simultáneas no caben en una cuerda. */
+export function stringBusy(notes: NoteEvent[], t: number, string: number, exceptId?: string): boolean {
+  return notes.some((n) => n.id !== exceptId && n.string === string && Math.abs(n.t - t) < 0.035);
+}
+
 export function candidates(s: Settings, midi: number): { string: number; fret: number }[] {
   const out = [];
   for (let st = 1; st <= s.tuning.length; st++) {
@@ -71,4 +76,62 @@ export function activeAt(notes: NoteEvent[], t: number, offset: number): NoteEve
 
 export function tuningLabel(tuning: number[]): string {
   return tuning.map(noteName).join(" ");
+}
+
+export const SCALES: Record<string, number[]> = {
+  "pentatónica menor": [0, 3, 5, 7, 10],
+  "pentatónica mayor": [0, 2, 4, 7, 9],
+  blues: [0, 3, 5, 6, 7, 10],
+  "menor natural": [0, 2, 3, 5, 7, 8, 10],
+  mayor: [0, 2, 4, 5, 7, 9, 11],
+  dórica: [0, 2, 3, 5, 7, 9, 10],
+  mixolidia: [0, 2, 4, 5, 7, 9, 10],
+  "menor armónica": [0, 2, 3, 5, 7, 8, 11],
+};
+
+export interface ScaleGuess {
+  tonic: number;
+  scale: string;
+  steps: number[];
+  coverage: number; // fracción (ponderada por duración) de lo escuchado que cae en la escala
+  heard: number; // notas usadas
+  confidence: number;
+}
+
+/** Escala más probable para las notas ya escuchadas de la frase (ventana de las últimas `window`).
+ * Puntúa cobertura ponderada por duración, penaliza escalas con más notas (prefiere la explicación
+ * más simple) y favorece la tónica estimada para la frase y la nota más larga/última.
+ * Devuelve null si aún no hay al menos 3 alturas distintas: no se inventa una escala. */
+export function guessScale(heard: NoteEvent[], priorTonic: number | null, window = 10): ScaleGuess | null {
+  const recent = heard.slice(-window);
+  const pcs = new Set(recent.map((n) => ((n.midi % 12) + 12) % 12));
+  if (pcs.size < 3) return null;
+  const w = new Array(12).fill(0);
+  for (const n of recent) w[((n.midi % 12) + 12) % 12] += Math.min(1.5, n.dur) + 0.15;
+  const total = w.reduce((a, b) => a + b, 0);
+  const longest = recent.reduce((a, b) => (b.dur > a.dur ? b : a));
+  const last = recent[recent.length - 1];
+  let best: ScaleGuess | null = null;
+  let bestScore = -Infinity;
+  let second = -Infinity;
+  for (let tonic = 0; tonic < 12; tonic++) {
+    for (const [name, steps] of Object.entries(SCALES)) {
+      const set = new Set(steps.map((s) => (tonic + s) % 12));
+      let cov = 0;
+      for (let pc = 0; pc < 12; pc++) if (set.has(pc)) cov += w[pc];
+      cov /= total;
+      let score = cov - 0.025 * steps.length;
+      if (priorTonic != null && tonic === priorTonic) score += 0.08;
+      if (longest.midi % 12 === tonic) score += 0.04;
+      if (last.midi % 12 === tonic) score += 0.02;
+      if (!pcs.has(tonic)) score -= 0.06;
+      if (score > bestScore) {
+        second = bestScore;
+        bestScore = score;
+        best = { tonic, scale: name, steps, coverage: cov, heard: recent.length, confidence: 0 };
+      } else if (score > second) second = score;
+    }
+  }
+  if (best) best.confidence = Math.max(0, Math.min(1, (bestScore - second) * 6 + (best.coverage - 0.7)));
+  return best;
 }

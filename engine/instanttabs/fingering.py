@@ -14,7 +14,6 @@ la presenta como estimación.
 """
 from __future__ import annotations
 
-import itertools
 import math
 from dataclasses import dataclass
 
@@ -112,13 +111,49 @@ def _transition(prev, cur, prev_notes, cur_notes, prev_hand: float | None) -> fl
     return cost
 
 
-def assign(notes: list[dict], inst: Instrument, beam: int = 60) -> list[dict]:
-    """Rellena ``string``, ``fret``, ``alternatives``, ``fingeringConfidence``, ``outOfRange``.
+def _combos(playable: list[dict], inst: Instrument, beam: int) -> list[tuple]:
+    """Combinaciones válidas (una nota por cuerda) construidas nota a nota con poda en haz,
+    para que acordes densos no exploten combinatoriamente."""
+    partial: list[tuple[tuple[tuple[int, int], ...], float]] = [((), 0.0)]
+    for n in playable:
+        nxt = []
+        for combo, _ in partial:
+            used = {s for s, _ in combo}
+            for s, f in inst.candidates(n["midi"]):
+                if s in used:
+                    continue
+                c = combo + ((s, f),)
+                nxt.append((c, _shape_cost(c)))
+        nxt.sort(key=lambda x: x[1])
+        partial = nxt[: beam * 4]
+        if not partial:
+            return []
+    return partial[:beam]
 
-    ``notes`` debe estar ordenada por tiempo. Se modifica en el sitio.
+
+def _unassign(n: dict, *, out_of_range: bool, unplayable: bool) -> None:
+    n["string"], n["fret"] = None, None
+    n["alternatives"] = []
+    n["fingeringConfidence"] = 0.0
+    n["outOfRange"] = out_of_range
+    n["unplayable"] = unplayable
+
+
+def assign(notes: list[dict], inst: Instrument, beam: int = 60, cancel=None) -> list[dict]:
+    """Rellena ``string``, ``fret``, ``alternatives``, ``fingeringConfidence``, ``outOfRange``
+    y ``unplayable`` (nota en rango que no cabe en una cuerda libre de su acorde).
+
+    ``notes`` debe estar ordenada por tiempo. Se modifica en el sitio. Toda nota sale con
+    las claves ``string`` y ``fret`` (``None`` si no se pudo asignar).
     """
+    from .errors import EngineError
+
     if not notes:
         return notes
+    for n in notes:
+        n.setdefault("string", None)
+        n.setdefault("fret", None)
+        n["unplayable"] = False
     # Agrupar por ataque simultáneo
     groups: list[list[dict]] = []
     for n in notes:
@@ -128,32 +163,26 @@ def assign(notes: list[dict], inst: Instrument, beam: int = 60) -> list[dict]:
             groups.append([n])
 
     group_states: list[list[tuple]] = []
-    for g in groups:
-        playable = [n for n in g if inst.candidates(n["midi"])]
+    for gi, g in enumerate(groups):
+        if cancel and gi % 50 == 0 and cancel():
+            raise EngineError("cancelled", "Análisis cancelado.")
+        playable = []
         for n in g:
-            n["outOfRange"] = not inst.candidates(n["midi"])
-            if n["outOfRange"]:
-                n["string"], n["fret"] = None, None
-                n["alternatives"] = []
-                n["fingeringConfidence"] = 0.0
-        # Si hay más notas que cuerdas, se descartan de la digitación las de menor confianza.
+            if inst.candidates(n["midi"]):
+                n["outOfRange"] = False
+                playable.append(n)
+            else:
+                _unassign(n, out_of_range=True, unplayable=False)
+        # Si no caben todas en cuerdas distintas, se deja sin cuerda la de menor confianza
+        # (marcada como «unplayable», no como fuera de rango) hasta que haya solución.
         playable.sort(key=lambda n: -n.get("confidence", 0))
-        while len(playable) > inst.n_strings:
-            extra = playable.pop()
-            extra["outOfRange"] = True
-            extra["string"] = extra["fret"] = None
-            extra["alternatives"] = []
-            extra["fingeringConfidence"] = 0.0
-        playable.sort(key=lambda n: n["midi"])
-        combos = []
-        cand_lists = [inst.candidates(n["midi"]) for n in playable]
-        for combo in itertools.product(*cand_lists) if playable else [()]:
-            strings = [s for s, _ in combo]
-            if len(set(strings)) != len(strings):
-                continue
-            combos.append((combo, _shape_cost(combo)))
-        combos.sort(key=lambda c: c[1])
-        group_states.append([(c, cost, playable) for c, cost in combos[:beam]])
+        while True:
+            ordered = sorted(playable, key=lambda n: n["midi"])
+            combos = _combos(ordered, inst, beam) if ordered else []
+            if combos or not playable:
+                break
+            _unassign(playable.pop(), out_of_range=False, unplayable=True)
+        group_states.append([(c, cost, ordered) for c, cost in combos])
 
     # Viterbi
     INF = float("inf")

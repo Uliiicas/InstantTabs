@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { NoteEvent, Phrase, Settings, Timing } from "../types";
 import type { Player } from "../lib/player";
-import { TECH_SYMBOL } from "../lib/music";
+import { noteName, TECH_SYMBOL } from "../lib/music";
 
 interface Props {
   notes: NoteEvent[];
@@ -25,7 +25,8 @@ const CURSOR_FRAC = 0.3;
 export const TabView = memo(function TabView(props: Props) {
   const { notes, phrases, currentPhrase, timing, settings, player, selectedId, onSelect, zoom, diff } = props;
   const nStr = settings.tuning.length;
-  const height = H_TOP + (nStr - 1) * GAP + 30;
+  const hasUnassigned = notes.some((n) => n.string == null);
+  const height = H_TOP + (nStr - 1) * GAP + (hasUnassigned ? 50 : 30);
   const pxs = 170 * zoom; // píxeles por segundo
   const offset = settings.tabOffsetMs / 1000;
   const content = useRef<SVGGElement>(null);
@@ -141,15 +142,17 @@ export const TabView = memo(function TabView(props: Props) {
             );
           })}
           {notes.map((n) => {
-            if (n.string == null || n.fret == null) return null;
+            const unassigned = n.string == null || n.fret == null;
             const x = tx(n.t + offset);
-            const y = sy(n.string);
-            const w = 14 + 8 * String(n.fret).length;
+            // Notas sin cuerda (fuera de rango o sin cuerda libre): fila aparte bajo la tab, editables.
+            const y = unassigned ? sy(nStr) + 22 : sy(n.string!);
+            const label = unassigned ? `?${noteName(n.midi)}` : String(n.fret);
+            const w = 14 + 8 * label.length;
             const est = !n.edited && n.confidence < 0.6;
             const sym = n.techniques.map((t) => TECH_SYMBOL[t.type] ?? "").join("");
             const cls = [
               "tab-note",
-              est ? "est" : "",
+              est || unassigned ? "est" : "",
               phrase && !phraseIds.has(n.id) ? "dim" : "",
               selectedId === n.id ? "sel" : "",
               diff?.added.has(n.id) ? "diff-add" : "",
@@ -175,8 +178,8 @@ export const TabView = memo(function TabView(props: Props) {
                   }}
                   className={cls}
                   data-note={n.id}
-                  data-string={n.string}
-                  data-fret={n.fret}
+                  data-string={n.string ?? ""}
+                  data-fret={n.fret ?? ""}
                   onClick={(e) => {
                     e.stopPropagation();
                     onSelect(n.id);
@@ -184,11 +187,11 @@ export const TabView = memo(function TabView(props: Props) {
                   }}
                 >
                   <title>
-                    {`Cuerda ${n.string}, traste ${n.fret} · confianza ${(n.confidence * 100).toFixed(0)} % · digitación ${(n.fingeringConfidence * 100).toFixed(0)} %${n.edited ? " · editada" : " · estimada"}`}
+                    {`${unassigned ? `${noteName(n.midi)} sin cuerda asignada (${n.outOfRange ? "fuera de rango" : "no cabe en una cuerda libre"})` : `Cuerda ${n.string}, traste ${n.fret}`} · confianza ${(n.confidence * 100).toFixed(0)} % · digitación ${(n.fingeringConfidence * 100).toFixed(0)} %${n.edited ? " · editada" : " · estimada"}`}
                   </title>
                   <rect x={x - w / 2} y={y - 11} width={w} height={22} rx={6} />
                   <text x={x} y={y}>
-                    {n.fret}
+                    {label}
                   </text>
                   {sym && (
                     <text className="tech" x={x + w / 2 + 2} y={y - 14} textAnchor="start">
@@ -202,7 +205,7 @@ export const TabView = memo(function TabView(props: Props) {
             );
           })}
         </g>
-        <line x1={VIEW_W * CURSOR_FRAC} x2={VIEW_W * CURSOR_FRAC} y1={8} y2={height - 8} stroke="#22d3ee" strokeWidth={2.5} />
+        <line x1={VIEW_W * CURSOR_FRAC} x2={VIEW_W * CURSOR_FRAC} y1={8} y2={height - 8} stroke="#22d3ee" strokeWidth={2.5} pointerEvents="none" />
       </svg>
     </div>
   );
