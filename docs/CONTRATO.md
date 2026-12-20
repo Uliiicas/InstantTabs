@@ -19,6 +19,7 @@ Fuente de verdad compartida por el motor (`engine/instanttabs`) y la interfaz (`
 | `provenance` | `audio` \| `audiovisual` \| `user` | |
 | `edited`, `original` | bool, objeto | `original` guarda la estimación para poder restaurarla |
 | `legatoFrom` | id | Nota de origen de un hammer-on o pull-off |
+| `visual` | objeto o ausente | Solo en versiones audiovisuales: `{status: seen\|hidden\|no_neck, t, tips: [[traste, cuerda], …], best, agrees, neckConfidence}`. `tips` son las yemas en coordenadas continuas del mástil |
 
 ## Frase
 
@@ -35,6 +36,8 @@ Fuente de verdad compartida por el motor (`engine/instanttabs`) y la interfaz (`
   activeVersion, stems: {guitar: {url, offsetSec, model, label}}, calibration }
 ```
 
+Una versión audiovisual (`source: "audiovisual"`) añade `basedOn` (versión de audio de partida), `visualSummary {notes, seen, hidden, changedVsAudio, neck, neckConfidence}` y `visualTrack {fps, width, height, source, necks: [{t, H, confidence, frets, nut}], hands: [{t, tips, neck, onNeck}]}`. `H` es la homografía 3×3 del plano del mástil (ver `engine/instanttabs/neck_model.py`) a la imagen normalizada 0–1. `calibration` guarda puntos normalizados del video original, sin voltear.
+
 El servidor valida tipos y rangos en cada PUT, importación y exportación, y rechaza un `schemaVersion` más nuevo que el suyo.
 
 ## API local (127.0.0.1)
@@ -45,10 +48,11 @@ El servidor valida tipos y rangos en cada PUT, importación y exportación, y re
 | POST | `/api/media` | Subida de archivo (multipart) |
 | POST | `/api/media/url` | `{url}` → trabajo de descarga |
 | GET | `/api/media/{id}/file` | Medio con soporte de `Range` |
-| POST | `/api/jobs` | `{mediaId, params, title}` → trabajo de análisis |
+| POST | `/api/jobs` | `{mediaId, params, title, audiovisual}` → trabajo de análisis (con `audiovisual: true` y video, el proyecto nace con la versión de audio y la audiovisual activa) |
 | GET/DELETE | `/api/jobs/{id}` | Estado / cancelar |
 | GET/PUT | `/api/projects/{id}` | Leer / guardar |
-| POST | `/api/projects/import` · `/{id}/relink` · `/{id}/reanalyze` | Importar, revincular, recalcular una frase |
+| POST | `/api/projects/import` · `/{id}/relink` · `/{id}/reanalyze` | Importar, revincular, recalcular una frase (en una versión audiovisual reutiliza la pista visual) |
+| POST | `/api/projects/{id}/vision` | `{baseVersion}` → trabajo que devuelve `{version}` audiovisual; la interfaz la añade al proyecto |
 | POST | `/api/projects/{id}/export/{json\|pdf\|midi\|musicxml\|video}` | Exportar (video = trabajo) |
 
 Errores: `{"error": {"code", "message" (en español), "detail"}}`.

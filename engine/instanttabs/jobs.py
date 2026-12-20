@@ -39,7 +39,17 @@ class Job:
 
 STAGE_WEIGHTS = {"download": (0.0, 0.3), "decode": (0.0, 0.08), "separate": (0.08, 0.4),
                  "transcribe": (0.4, 0.85), "analyze": (0.85, 0.98), "project": (0.98, 1.0),
-                 "render": (0.0, 1.0), "cache": (0.0, 1.0), "done": (1.0, 1.0)}
+                 "render": (0.0, 1.0), "cache": (0.0, 1.0), "done": (1.0, 1.0),
+                 "vision": (0.0, 0.95), "fingering": (0.95, 1.0), "raw": (0.0, 1.0)}
+
+
+def scaled(progress, lo: float, hi: float):
+    """Progreso de una etapa dentro de un trabajo compuesto: reparte [lo, hi] del total."""
+    def cb(stage: str, frac: float, msg: str) -> None:
+        a, b = STAGE_WEIGHTS.get(stage, (0.0, 1.0))
+        total = a + (b - a) * frac if stage != "cache" else frac
+        progress("raw", lo + (hi - lo) * total, msg)
+    return cb
 
 
 class JobManager:

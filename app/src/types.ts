@@ -32,6 +32,27 @@ export interface NoteEvent {
   original?: Partial<Pick<NoteEvent, "t" | "dur" | "midi" | "string" | "fret">>;
   quant?: { beat: number; beats: number; errorMs: number };
   legatoFrom?: string;
+  visual?: VisualEvidence;
+}
+
+/** Evidencia visual de una nota (modo audiovisual). */
+export interface VisualEvidence {
+  status: "seen" | "hidden" | "no_neck";
+  t?: number;
+  tips?: [number, number][]; // yemas: [traste continuo, cuerda continua]
+  best?: { string: number; fret: number };
+  agrees?: boolean;
+  neckConfidence?: number;
+}
+
+export interface VisualTrack {
+  fps: number;
+  width: number;
+  height: number;
+  source: "auto" | "manual";
+  // H: plano del mástil (ver engine/instanttabs/neck_model.py) → imagen normalizada 0–1
+  necks: { t: number; H: number[][]; confidence: number; frets: number; nut: boolean; source: string }[];
+  hands: { t: number; tips: [number, number][]; neck: ([number, number] | null)[]; onNeck: boolean }[];
 }
 
 export interface Phrase {
@@ -82,6 +103,9 @@ export interface Version {
   warnings?: string[];
   timing?: Timing;
   key?: KeyInfo | null;
+  basedOn?: string;
+  visualSummary?: { notes: number; seen: number; hidden: number; changedVsAudio: number; neck: string; neckConfidence: number };
+  visualTrack?: VisualTrack;
 }
 
 export interface Settings {
@@ -111,7 +135,7 @@ export interface MediaRef {
 }
 
 export interface Calibration {
-  // Puntos normalizados (0–1) sobre el video: cejuela y traste 12, cuerda grave y aguda.
+  // Puntos normalizados (0–1) sobre el video ORIGINAL (sin voltear): cejuela y traste 12, cuerda grave y aguda.
   nutLow: [number, number];
   nutHigh: [number, number];
   f12Low: [number, number];

@@ -1,0 +1,321 @@
+{
+ "name": "mastil_sintetico",
+ "width": 1280,
+ "height": 720,
+ "mirror": false,
+ "scene": "frontal",
+ "durationSec": 12.6,
+ "tuning": [
+  40,
+  45,
+  50,
+  55,
+  59,
+  64
+ ],
+ "homography": [
+  [
+   739.6775346615744,
+   14.318238096635623,
+   269.2986758786809
+  ],
+  [
+   -251.6754417623421,
+   -66.30051061906241,
+   367.076468526264
+  ],
+  [
+   -0.44888542758509675,
+   0.014726964726243267,
+   1.0
+  ]
+ ],
+ "notes": [
+  {
+   "t": 0.5,
+   "dur": 0.322,
+   "string": 2,
+   "fret": 13,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 72,
+   "handVisible": true
+  },
+  {
+   "t": 0.85,
+   "dur": 0.322,
+   "string": 2,
+   "fret": 15,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 74,
+   "handVisible": true
+  },
+  {
+   "t": 1.2,
+   "dur": 0.322,
+   "string": 1,
+   "fret": 12,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 76,
+   "handVisible": true
+  },
+  {
+   "t": 1.55,
+   "dur": 0.322,
+   "string": 1,
+   "fret": 15,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 79,
+   "handVisible": true
+  },
+  {
+   "t": 1.9,
+   "dur": 0.322,
+   "string": 1,
+   "fret": 12,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 76,
+   "handVisible": true
+  },
+  {
+   "t": 2.25,
+   "dur": 0.322,
+   "string": 2,
+   "fret": 15,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 74,
+   "handVisible": true
+  },
+  {
+   "t": 2.6,
+   "dur": 0.322,
+   "string": 2,
+   "fret": 13,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 72,
+   "handVisible": true
+  },
+  {
+   "t": 2.95,
+   "dur": 0.322,
+   "string": 3,
+   "fret": 14,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 69,
+   "handVisible": true
+  },
+  {
+   "t": 3.3,
+   "dur": 0.6,
+   "string": 3,
+   "fret": 12,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 67,
+   "handVisible": true
+  },
+  {
+   "t": 4.3,
+   "dur": 0.322,
+   "string": 4,
+   "fret": 9,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 59,
+   "handVisible": true
+  },
+  {
+   "t": 4.65,
+   "dur": 0.322,
+   "string": 3,
+   "fret": 7,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 62,
+   "handVisible": true
+  },
+  {
+   "t": 5.0,
+   "dur": 0.322,
+   "string": 3,
+   "fret": 9,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 64,
+   "handVisible": true
+  },
+  {
+   "t": 5.35,
+   "dur": 0.322,
+   "string": 2,
+   "fret": 8,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 67,
+   "handVisible": true
+  },
+  {
+   "t": 5.7,
+   "dur": 0.322,
+   "string": 2,
+   "fret": 10,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 69,
+   "handVisible": true
+  },
+  {
+   "t": 6.05,
+   "dur": 0.322,
+   "string": 1,
+   "fret": 7,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 71,
+   "handVisible": true
+  },
+  {
+   "t": 6.4,
+   "dur": 0.322,
+   "string": 2,
+   "fret": 10,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 69,
+   "handVisible": true
+  },
+  {
+   "t": 6.75,
+   "dur": 0.6,
+   "string": 2,
+   "fret": 8,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 67,
+   "handVisible": true
+  },
+  {
+   "t": 7.75,
+   "dur": 0.322,
+   "string": 2,
+   "fret": 5,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 64,
+   "handVisible": false
+  },
+  {
+   "t": 8.1,
+   "dur": 0.322,
+   "string": 1,
+   "fret": 5,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 69,
+   "handVisible": false
+  },
+  {
+   "t": 8.45,
+   "dur": 0.322,
+   "string": 1,
+   "fret": 3,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 67,
+   "handVisible": false
+  },
+  {
+   "t": 8.8,
+   "dur": 0.322,
+   "string": 2,
+   "fret": 5,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 64,
+   "handVisible": false
+  },
+  {
+   "t": 9.15,
+   "dur": 0.6,
+   "string": 3,
+   "fret": 4,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 59,
+   "handVisible": false
+  },
+  {
+   "t": 10.15,
+   "dur": 0.322,
+   "string": 2,
+   "fret": 5,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 64,
+   "handVisible": true
+  },
+  {
+   "t": 10.5,
+   "dur": 0.322,
+   "string": 2,
+   "fret": 8,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 67,
+   "handVisible": true
+  },
+  {
+   "t": 10.85,
+   "dur": 0.322,
+   "string": 1,
+   "fret": 5,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 69,
+   "handVisible": true
+  },
+  {
+   "t": 11.2,
+   "dur": 0.6,
+   "string": 2,
+   "fret": 5,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 64,
+   "handVisible": true
+  }
+ ]
+}

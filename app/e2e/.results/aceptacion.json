@@ -4,16 +4,16 @@
   },
   "desfase_1x": {
     "muestras": 361,
-    "medianaMs": 6.198000000000148,
-    "p95Ms": 6.804999999999506,
-    "maxMs": 127.89699999999998,
+    "medianaMs": 11.692000000000036,
+    "p95Ms": 12.285000000000323,
+    "maxMs": 283.31200000000024,
     "rate": 1
   },
   "desfase_0.5x": {
     "muestras": 360,
-    "medianaMs": 18.37099999999997,
-    "p95Ms": 20.935999999999954,
-    "maxMs": 83.04800000000003,
+    "medianaMs": 9.737000000000107,
+    "p95Ms": 12.128000000000139,
+    "maxMs": 170.07099999999997,
     "rate": 0.5
   },
   "bucle": {
@@ -22,7 +22,7 @@
       "b": 8.9635
     },
     "min": 5.7504,
-    "max": 8.95989,
+    "max": 8.959512,
     "loops": 10
   },
   "edicion": {
@@ -32,5 +32,15 @@
   },
   "escalaProgresiva": {
     "casillasMarcadas": 22
+  },
+  "audiovisual": {
+    "resumen": {
+      "notes": 26,
+      "seen": 21,
+      "hidden": 5,
+      "changedVsAudio": 17,
+      "neck": "detección automática",
+      "neckConfidence": 0.95
+    }
   }
 }

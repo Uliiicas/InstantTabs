@@ -1,0 +1,6 @@
+mano_mediapipe_pointing_up.jpg
+  Imagen de prueba del proyecto MediaPipe (Google LLC), publicada en
+  https://storage.googleapis.com/mediapipe-assets/pointing_up.jpg
+  Licencia Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+  Se usa sin modificar; vision_fixtures.py la recorta y la compone sobre un mástil
+  dibujado para generar videos de prueba sintéticos.

@@ -42,6 +42,26 @@ if [ ! -f app/dist/index.html ] || [ "${1:-}" = "--reinstalar" ]; then
   (cd app && npm ci --silent && npm run build --silent)
 fi
 
+# Modo audiovisual (mástil + mano). Opcional: si falla, la app sigue funcionando solo con audio.
+HAND_MODEL="$ROOT/engine/models/hand_landmarker.task"
+HAND_URL="https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
+if [ "${INSTANTTABS_SIN_VISION:-0}" != "1" ]; then
+  if ! "$VENV/bin/python" -c "import cv2, mediapipe" >/dev/null 2>&1 || [ "${1:-}" = "--vision" ]; then
+    echo "▶ Instalando el modo audiovisual (MediaPipe + OpenCV, ~120 MB) …"
+    if [ -x "$VENV/bin/pip" ]; then VPIP=("$VENV/bin/python" -m pip install -q); else VPIP=(uv pip install -q --python "$VENV/bin/python"); fi
+    "${VPIP[@]}" -r engine/requirements-vision.txt "numpy==$("$VENV/bin/python" -c 'import numpy; print(numpy.__version__)')" \
+      || echo "⚠ No se pudo instalar el modo audiovisual; la app funciona solo con audio."
+  fi
+  if [ ! -f "$HAND_MODEL" ]; then
+    echo "▶ Descargando el modelo de mano de MediaPipe (7,8 MB, Apache-2.0) …"
+    HAND_SHA="fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"
+    curl -fsSL -o "$HAND_MODEL.tmp" "$HAND_URL" \
+      && [ "$( (command -v shasum >/dev/null && shasum -a 256 "$HAND_MODEL.tmp" || sha256sum "$HAND_MODEL.tmp") | cut -d" " -f1)" = "$HAND_SHA" ] \
+      && mv "$HAND_MODEL.tmp" "$HAND_MODEL" \
+      || { rm -f "$HAND_MODEL.tmp"; echo "⚠ Sin red: el modo audiovisual queda desactivado hasta el próximo arranque."; }
+  fi
+fi
+
 echo "▶ Comprobando el modelo de transcripción …"
 PYTHONPATH=engine "$VENV/bin/python" -c "from instanttabs import transcribe as t; f=t.model_fingerprint(); print('  Basic Pitch', f['version'], '·', f['weights'], f['weightsBytes'], 'bytes')"
 

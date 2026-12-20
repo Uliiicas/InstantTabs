@@ -34,6 +34,7 @@ export function Workspace({ initial, onClose }: Props) {
   const [compareWith, setCompareWith] = useState<string | null>(null);
   const [calibrating, setCalibrating] = useState(false);
   const [pending, setPending] = useState<Partial<Calibration>>({});
+  const [showVision, setShowVision] = useState(true);
   const [missing, setMissing] = useState(!!initial.media.missing);
   const [mediaErr, setMediaErr] = useState<string | null>(null);
   const [st, setSt] = useState<TransportState>({
@@ -277,7 +278,7 @@ export function Workspace({ initial, onClose }: Props) {
     (next as any)[step.key] = p;
     setPending(next);
     if (CALIBRATION_ORDER.every((o) => next[o.key])) {
-      commit((pr) => ({ ...pr, calibration: { ...(next as Calibration), mirrored: !!pr.settings.mirrorVideo } }));
+      commit((pr) => ({ ...pr, calibration: { ...(next as Calibration), mirrored: false } }));
       setCalibrating(false);
       setPending({});
       setToast("Mástil calibrado: las casillas se proyectan sobre el video.");
@@ -285,6 +286,12 @@ export function Workspace({ initial, onClose }: Props) {
   }
 
   const mirror = !!project.settings.mirrorVideo;
+  // El marco tiene la proporción del video: la capa del mástil coincide con la imagen sin franjas.
+  const ar = project.media.width && project.media.height ? project.media.width / project.media.height : 16 / 9;
+  const frameStyle = {
+    width: `min(100%, calc(56vh * ${ar.toFixed(4)}))`,
+    transform: mirror ? "scaleX(-1)" : undefined,
+  };
   const keyBadge = phrase?.key ? `${phrase.key}` : project.key?.key;
 
   return (
@@ -337,8 +344,9 @@ export function Workspace({ initial, onClose }: Props) {
         </div>
       )}
 
-      <div className="ws-video" style={mirror ? { transform: "scaleX(-1)" } : undefined}>
+      <div className="ws-video">
         {project.media.hasVideo ? (
+          <div className="ws-frame" style={frameStyle}>
           <video
             ref={mediaEl}
             src={mediaUrl(project.media.id)}
@@ -347,15 +355,24 @@ export function Workspace({ initial, onClose }: Props) {
             onClick={() => !calibrating && player.toggle()}
             onError={() => setMediaErr("No se pudo cargar el video en el navegador.")}
           />
+          <NeckOverlay
+            project={project}
+            version={version}
+            notes={phraseNotes}
+            player={player}
+            calibrating={calibrating}
+            onPoint={addCalPoint}
+            pending={pending}
+            showVision={showVision}
+            mirrored={mirror}
+          />
+          </div>
         ) : (
           <div className="audio-only">
             <audio ref={mediaEl} src={mediaUrl(project.media.id)} preload="auto" onError={() => setMediaErr("No se pudo cargar el audio.")} />
             <div style={{ fontSize: 40 }}>♪</div>
             <div>Proyecto de solo audio</div>
           </div>
-        )}
-        {project.media.hasVideo && (
-          <NeckOverlay project={project} notes={phraseNotes} player={player} calibrating={calibrating} onPoint={addCalPoint} pending={pending} />
         )}
         {mediaErr && !missing && <div className="error" style={{ position: "absolute", bottom: 8, left: 8 }}>{mediaErr}</div>}
       </div>
@@ -405,7 +422,12 @@ export function Workspace({ initial, onClose }: Props) {
           diff={diff?.sets}
         />
         <div className="legend">
-          <span>Cuerda y traste estimados por el audio · borde discontinuo = nota dudosa</span>
+          <span>
+            {version.source === "audiovisual"
+              ? "Cuerda y traste según el video (mano vista) y el audio donde la mano no se ve"
+              : "Cuerda y traste estimados por el audio"}{" "}
+            · borde discontinuo = nota dudosa{diff ? " · ámbar discontinuo = digitación distinta en la otra versión" : ""}
+          </span>
           <span style={{ color: "var(--amber)" }}>● editada</span>
           {Object.entries({ b: "bend", "~": "vibrato", "/": "slide", h: "hammer-on", p: "pull-off" }).map(([k, v]) => (
             <span key={k}>
@@ -448,6 +470,9 @@ export function Workspace({ initial, onClose }: Props) {
           setPending={setPending}
           mirrorVideo={mirror}
           setMirrorVideo={(b) => commit((p) => ({ ...p, settings: { ...p.settings, mirrorVideo: b } }))}
+          showVision={showVision}
+          setShowVision={setShowVision}
+          onCompare={setCompareWith}
         />
         <ExportPanel project={project} player={player} phrase={phrase} />
         <Shortcuts />
