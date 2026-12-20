@@ -1,0 +1,12 @@
+basic-pitch==0.4.0  # instalar con --no-deps (ver memoria del motor)
+numpy<2.3
+onnx
+onnxruntime
+onnx2torch
+torch
+librosa
+mir_eval
+soundfile
+pretty_midi
+scipy
+numba
