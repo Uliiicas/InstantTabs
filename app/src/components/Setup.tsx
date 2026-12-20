@@ -19,9 +19,9 @@ interface Props {
 }
 
 export function Setup({ media, onDone, onBack }: Props) {
-  const [mode, setMode] = useState<"solo" | "band">("solo");
-  const [useStem, setUseStem] = useState(false);
-  const [useVideo, setUseVideo] = useState(true);
+  // Modo audiovisual apagado por defecto: el detector de mástil todavía falla con tomas
+  // reales (ver docs/PRUEBAS.md) y empeoraría la digitación. Se puede activar a mano.
+  const [useVideo, setUseVideo] = useState(false);
   // Un enlace de YouTube o Instagram casi siempre es una grabación con banda: se propone
   // «Con banda» y separar la guitarra, que evita transcribir el bajo y los teclados.
   const [mode, setMode] = useState<"solo" | "band">(media.sourceKind ? "band" : "solo");
