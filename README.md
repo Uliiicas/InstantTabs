@@ -27,6 +27,16 @@ git clone https://github.com/Uliiicas/InstantTabs && cd InstantTabs
 
 La primera vez crea `engine/.venv`, instala las dependencias fijadas (`engine/requirements.lock`), compila la interfaz y abre `http://127.0.0.1:8765`. Después arranca en segundos. El servicio solo escucha en `127.0.0.1`. Los proyectos y medios se guardan en `~/InstantTabs` (se puede cambiar, ver `config.ejemplo.env`).
 
+### Abrir con doble clic (macOS)
+
+Después de la primera vez no hace falta usar la Terminal:
+
+- **Doble clic en `InstantTabs.command`** (en la carpeta del repo). Se abre una ventana de Terminal que trae la última versión de GitHub, arranca el motor y abre el navegador. Si la app ya estaba abierta, solo abre el navegador.
+- **Para tenerla en Launchpad, Spotlight o el Dock**, ejecuta una vez `./scripts/crear_app_macos.sh`. Crea `~/Applications/InstantTabs.app` con su icono; arrástrala al Dock y ábrela con un clic. Si mueves la carpeta del repo, vuelve a ejecutar el script.
+- **Para cerrarla**, pulsa `Ctrl+C` en la ventana de Terminal o ciérrala.
+
+La actualización automática solo avanza (`git pull --ff-only`) y no toca nada si tienes cambios locales. Si cambiaron las dependencias o la interfaz, las reinstala o recompila sola. Para desactivarla: `INSTANTTABS_SIN_ACTUALIZAR=1`.
+
 `./iniciar.sh --reinstalar` rehace el entorno. `./scripts/instalar_separador.sh` añade el separador de guitarra opcional (Demucs, unos 800 MB con PyTorch).
 
 ## Cómo probar tu primer solo
@@ -69,7 +79,7 @@ Para probar sin enlace, usa las muestras originales de `samples/` (por ejemplo `
 | Zurdos, pantallas pequeñas, atajos de teclado | Verificada | Playwright |
 | Modo audiovisual: calibración manual del mástil y cuadrícula proyectada | Implementada sin verificar | Sin prueba de navegador |
 | Modo audiovisual: detección del mástil y seguimiento de la mano | **Pendiente** | Sin evidencia visual no se crea una «versión audiovisual» |
-| Paquete .app de macOS | **Pendiente** | No se puede compilar para macOS desde Linux; se usa `./iniciar.sh` |
+| Abrir con doble clic (`InstantTabs.command`, `InstantTabs.app` creada con `scripts/crear_app_macos.sh`) | Implementada sin verificar en Mac | La lógica de actualización se probó en Linux con un repo de prueba; la .app abre Terminal y no es un paquete firmado autónomo |
 
 ## Modelos y licencias
 
