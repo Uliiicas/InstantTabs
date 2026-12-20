@@ -71,8 +71,8 @@ const serverApi = {
     }),
   importUrl: (url: string) => call<Job>("/api/media/url", json({ url })),
   getMedia: (id: string) => call<any>(`/api/media/${id}`),
-  startAnalysis: (mediaId: string, params: Record<string, unknown>, title?: string) =>
-    call<Job>("/api/jobs", json({ mediaId, params, title })),
+  startAnalysis: (mediaId: string, params: Record<string, unknown>, title?: string, audiovisual = false) =>
+    call<Job>("/api/jobs", json({ mediaId, params, title, audiovisual })),
   job: (id: string) => call<Job>(`/api/jobs/${id}`),
   cancelJob: (id: string) => call<Job>(`/api/jobs/${id}`, { method: "DELETE" }),
   projects: () => call<any[]>("/api/projects"),
@@ -93,6 +93,8 @@ const serverApi = {
     fd.append("file", file);
     return call<{ ok: boolean }>(`/api/projects/${id}/relink`, { method: "POST", body: fd });
   },
+  /** Crea una versión audiovisual (mástil + mano) a partir de una versión del proyecto. */
+  vision: (id: string, baseVersion: string) => call<Job>(`/api/projects/${id}/vision`, json({ baseVersion })),
   reanalyze: (id: string, phraseId: string, onsetThreshold: number) =>
     call<Job>(`/api/projects/${id}/reanalyze`, json({ phraseId, onsetThreshold })),
   export: (p: Project, fmt: string, extra: Record<string, unknown> = {}) =>
@@ -137,6 +139,7 @@ const demoApi: typeof serverApi = {
   importProject: notInDemo,
   relink: notInDemo,
   reanalyze: notInDemo,
+  vision: notInDemo,
   export: async (p: Project, fmt: string) => {
     if (fmt !== "json") return notInDemo();
     const blob = new Blob([JSON.stringify(p, null, 1)], { type: "application/json" });

@@ -109,6 +109,21 @@ Un agente independiente intentó romper el flujo con más de 40 archivos y entra
 - `detail` muestra rutas temporales locales.
 - Un tono puro da confianza de tempo 1,0.
 
+## Modo audiovisual (2026-12-20)
+
+Material: `python -m instanttabs.vision_fixtures DIR [--espejo] [--escena=inclinado]` genera un video de 12,6 s (1280×720, 30 fps) con un mástil dibujado en perspectiva y una mano real fotografiada cuya yema del índice cae en la casilla de cada nota; la verdad (cuerda, traste, mano visible, homografía) queda en `.ref.json`. La frase se toca en las posiciones 12, 7 y 5, donde el audio solo prefiere posiciones bajas; 5 de las 26 notas se tocan con la mano fuera de cuadro. Copia en `samples/mastil_sintetico.mp4`.
+
+| Medida | Frontal | Espejo | Inclinado, sin cejuela |
+|---|---|---|---|
+| Error del mástil detectado (casillas 2–15, cuerdas 1–6) | < 0,05 traste, < 0,2 cuerda | igual | < 0,05 traste, < 0,2 cuerda |
+| Notas con altura y tiempo correctos (50 ms) | 26/26 | 26/26 | 26/26 |
+| Digitación correcta, mano visible, solo audio | 5/21 | 5/21 | 5/21 |
+| Digitación correcta, mano visible, audiovisual | **21/21** | **21/21** | **21/21** |
+| Notas con mano oculta marcadas como audio + aviso | 5/5 | 5/5 | 5/5 |
+
+Tiempo en la nube (CPU, 4 núcleos): unos 10 s de visión para 12,6 s de video a 15 cuadros/s. También se probó: calibración manual con la homografía real (≥ 90 % correcto), digitación fijada por el usuario respetada, sin mano ni mástil no se inventa evidencia, API (`/api/jobs` con `audiovisual`, `/vision`, `/reanalyze`), medio sin video rechazado con `no_video`. Navegador (Playwright): la casilla «Mirar el video» viene marcada, el proyecto nace con dos versiones, la primera nota queda en 2.ª cuerda traste 13, la cuadrícula y las yemas se dibujan sobre el video (captura `app/e2e/.results/audiovisual.png`) y la comparación con la versión de audio marca las digitaciones distintas.
+
+**Sin medir:** video real. Es lo siguiente: una toma de Ulises analizada en su Mac, sin subirla a ningún sitio.
 ## Grabación real en vivo con banda (2026-12-20)
 
 Prueba con un video de YouTube de 6 min 12 s: solo de guitarra eléctrica con distorsión, en vivo, con bajo y batería. El video, el audio y la tablatura resultante no se suben al repositorio. No hay tablatura de referencia, así que la altura se mide contra una referencia automática: f0 monofónica (pYIN) sobre la guitarra separada, solo en los cuadros donde pYIN está seguro (20 % de los cuadros). «Acierto» = fracción de esos cuadros con una nota transcrita a menos de 0,6 semitonos; «precisión» = fracción de las notas que suenan en esos cuadros que coinciden.

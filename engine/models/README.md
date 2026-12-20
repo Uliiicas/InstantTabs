@@ -7,3 +7,7 @@ Licencia: al derivar de los pesos de Basic Pitch, este archivo se distribuye baj
 Datos de entrenamiento: GuitarSet, Q. Xi, R. Bittner, J. Pauwels, X. Ye y J. P. Bello, «GuitarSet: A Dataset for Guitar Transcription», ISMIR 2018, licencia CC BY 4.0 (https://guitarset.weebly.com/, https://doi.org/10.5281/zenodo.3371780). El repositorio no incluye audio de GuitarSet, solo los pesos entrenados.
 
 Para volver a Basic Pitch original, borra o renombra estos dos archivos. Para usar otro modelo, indica su ruta con `INSTANTTABS_NOTES_MODEL`.
+
+## Modelo de mano (modo audiovisual)
+
+`hand_landmarker.task` (7,8 MB, sha256 `fbc2a300…cde1`) es el Hand Landmarker de MediaPipe (Google, Apache-2.0). No está en el repositorio: `./iniciar.sh` lo descarga de `storage.googleapis.com/mediapipe-models/…/float16/1/` y comprueba su huella. Otra ruta: `INSTANTTABS_HAND_MODEL`. Sin él, la app funciona solo con audio y la calibración manual del mástil sigue disponible.

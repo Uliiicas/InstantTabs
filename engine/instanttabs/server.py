@@ -18,9 +18,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import ENGINE_VERSION, exports, links, media, pipeline, separation, store, transcribe
+from . import ENGINE_VERSION, audiovisual, exports, links, media, pipeline, separation, store, transcribe, vision
 from .errors import EngineError
-from .jobs import JobManager
+from .jobs import JobManager, scaled
 
 app = FastAPI(title="InstantTabs", version=ENGINE_VERSION)
 app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
@@ -81,8 +81,7 @@ def health():
     checks["links"] = {"ok": links.available(), "message": None if links.available() else "Falta yt-dlp"}
     checks["separator"] = {"ok": separation.available(), "model": separation.MODEL,
                            "message": None if separation.available() else "Demucs no instalado (opcional)"}
-    checks["vision"] = {"ok": False, "message": "Modo audiovisual: calibración manual disponible; "
-                                                "detección automática del mástil pendiente."}
+    checks["vision"] = vision.status()
     return {"engineVersion": ENGINE_VERSION, "checks": checks, "home": str(store.home())}
 
 
@@ -192,10 +191,19 @@ async def create_job(req: Request):
     title = body.get("title")
     if title is not None and not isinstance(title, str):
         raise EngineError("bad_request", "El título debe ser texto.")
+    use_video = body.get("audiovisual", False)
+    if not isinstance(use_video, bool):
+        raise EngineError("bad_request", "«audiovisual» debe ser verdadero o falso.")
     meta = store.load_media_meta(media_id)
     path = store.media_file(media_id)
+    use_video = use_video and bool(meta.get("hasVideo")) and vision.status()["ok"]
+    audio_progress = progress_av = None
 
     def work(job, progress):
+        nonlocal audio_progress, progress_av
+        if use_video:
+            audio_progress, progress_av = scaled(progress, 0.0, 0.5), scaled(progress, 0.5, 1.0)
+            progress = audio_progress
         audio_path = None
         stems = dict(meta.get("stems") or {})
         if params["mode"] == "band" and params.get("useStem"):
@@ -216,14 +224,25 @@ async def create_job(req: Request):
                                    audio_path=audio_path, progress=progress, cancel=job.cancelled)
         progress("project", 0.5, "Creando proyecto")
         project = store.new_project(meta, version, title)
+        av_info = None
+        if use_video:
+            try:
+                av = audiovisual.analyze(path, version, project["settings"], progress=progress_av, cancel=job.cancelled)
+                project["versions"][av["id"]] = av
+                project["activeVersion"] = av["id"]
+                av_info = av["visualSummary"]
+            except EngineError as exc:
+                if exc.code == "cancelled":
+                    raise
+                version.setdefault("warnings", []).append(f"Modo audiovisual no disponible: {exc.message}")
         if audio_path is not None:
             project["stems"] = {"guitar": {"url": f"/api/media/{media_id}/stem/guitar", "offsetSec": params["trimStart"],
                                            "model": separation.MODEL, "label": "Guitarra separada (estimación)"}}
         store.save_project(project)
         return {"projectId": project["id"], "fromCache": bool(version.get("fromCache")),
-                "notes": len(version["notes"]), "phrases": len(version["phrases"])}
+                "notes": len(version["notes"]), "phrases": len(version["phrases"]), "audiovisual": av_info}
 
-    return jobs.submit("analysis", {"mediaId": media_id, **params}, work).to_json()
+    return jobs.submit("analysis", {"mediaId": media_id, "audiovisual": use_video, **params}, work).to_json()
 
 
 @app.get("/api/jobs/{job_id}")
@@ -315,13 +334,49 @@ async def reanalyze_phrase(project_id: str, req: Request):
     })
     path = store.media_file(project["media"]["id"])
 
+    track_json = ver.get("visualTrack") if ver.get("source") == "audiovisual" else None
+
     def work(job, progress):
         res = pipeline.analyze(path, params, media_sha=project["media"]["sha256"], cache_dir=store.home() / "cache",
                                progress=progress, cancel=job.cancelled)
-        return {"notes": [n for n in res["notes"] if phrase["start"] - 0.05 <= n["t"] <= phrase["end"] + 0.05],
-                "phraseId": phrase["id"]}
+        notes = [n for n in res["notes"] if phrase["start"] - 0.05 <= n["t"] <= phrase["end"] + 0.05]
+        if track_json:
+            # Versión audiovisual: la frase recalculada vuelve a usar la mano ya analizada.
+            fused = audiovisual.fuse({"notes": notes}, vision.VisualTrack.from_json(track_json), s)
+            notes = fused["notes"]
+        return {"notes": notes, "phraseId": phrase["id"]}
 
     return jobs.submit("reanalyze", {"projectId": project_id, "phraseId": phrase["id"]}, work).to_json()
+
+
+@app.post("/api/projects/{project_id}/vision")
+async def vision_version(project_id: str, req: Request):
+    """Crea una versión audiovisual a partir de una versión existente (por defecto, la activa).
+
+    Devuelve la versión en el resultado del trabajo; la interfaz la añade al proyecto, así
+    no compite con el guardado automático. La versión de partida no se modifica.
+    """
+    body = await body_dict(req, required=False)
+    project = store.load_project(project_id)
+    base_id = body.get("baseVersion") or project["activeVersion"]
+    if not isinstance(base_id, str) or base_id not in project["versions"]:
+        raise EngineError("not_found", "Versión de partida no encontrada.")
+    if not project["media"].get("hasVideo"):
+        raise EngineError("no_video", "Este proyecto no tiene video: el modo audiovisual necesita imagen.")
+    st = vision.status()
+    if not st["ok"]:
+        raise EngineError("vision_unavailable", st["message"] or "Visión no disponible.")
+    base = project["versions"][base_id]
+    path = store.media_file(project["media"]["id"])
+    calibration = project.get("calibration") or None
+
+    def work(job, progress):
+        av = audiovisual.analyze(path, base, project["settings"], calibration=calibration,
+                                 progress=progress, cancel=job.cancelled)
+        progress("fingering", 1.0, "Versión audiovisual lista")
+        return {"version": av}
+
+    return jobs.submit("vision", {"projectId": project_id, "baseVersion": base_id}, work).to_json()
 
 
 # ------------------------------------------------------------------ exportación

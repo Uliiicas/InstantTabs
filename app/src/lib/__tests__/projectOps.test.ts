@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { NoteEvent, Project } from "../../types";
 import * as ops from "../projectOps";
 import { candidates } from "../music";
-import { homography } from "../../components/Audiovisual";
+import { apply, cellX, fromCalibration, homography4, stringY } from "../neck";
 import { fretX } from "../fretboard";
 
 function note(id: string, t: number, midi: number, string: number, fret: number): NoteEvent {
@@ -82,10 +82,34 @@ describe("edición del proyecto", () => {
 });
 
 describe("geometría", () => {
-  it("la homografía lleva las esquinas a los puntos calibrados", () => {
-    const H = homography([0.1, 0.2], [0.6, 0.25], [0.12, 0.5], [0.58, 0.45])!;
-    expect(H(0, 0)[0]).toBeCloseTo(0.1, 6);
-    expect(H(1, 1)[1]).toBeCloseTo(0.45, 6);
+  it("la homografía lleva las esquinas a los puntos dados", () => {
+    const H = homography4(
+      [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [1, 1],
+      ],
+      [
+        [0.1, 0.2],
+        [0.6, 0.25],
+        [0.12, 0.5],
+        [0.58, 0.45],
+      ],
+    )!;
+    expect(apply(H, 0, 0)[0]).toBeCloseTo(0.1, 6);
+    expect(apply(H, 1, 1)[1]).toBeCloseTo(0.45, 6);
+  });
+  it("la calibración de 4 puntos coloca cejuela y traste 12 en su sitio (mismo modelo que el motor)", () => {
+    const cal = { nutHigh: [0.1, 0.6], nutLow: [0.1, 0.4], f12High: [0.7, 0.62], f12Low: [0.7, 0.36] } as const;
+    const H = fromCalibration(cal as any, 6)!;
+    const p = apply(H, 0.5, stringY(6, 0.5, 6));
+    expect(p[0]).toBeCloseTo(0.7, 6);
+    expect(p[1]).toBeCloseTo(0.36, 6);
+    // La casilla del traste 5 queda entre la cejuela y el traste 12
+    const q = apply(H, cellX(5), stringY(3, cellX(5), 6));
+    expect(q[0]).toBeGreaterThan(0.1);
+    expect(q[0]).toBeLessThan(0.7);
   });
   it("los trastes avanzan de forma monótona", () => {
     let prev = -1;

@@ -19,6 +19,9 @@ interface Props {
 }
 
 export function Setup({ media, onDone, onBack }: Props) {
+  const [mode, setMode] = useState<"solo" | "band">("solo");
+  const [useStem, setUseStem] = useState(false);
+  const [useVideo, setUseVideo] = useState(true);
   // Un enlace de YouTube o Instagram casi siempre es una grabación con banda: se propone
   // «Con banda» y separar la guitarra, que evita transcribir el bajo y los teclados.
   const [mode, setMode] = useState<"solo" | "band">(media.sourceKind ? "band" : "solo");
@@ -61,7 +64,7 @@ export function Setup({ media, onDone, onBack }: Props) {
       frets,
     };
     try {
-      const j = await api.startAnalysis(media.id, params, title);
+      const j = await api.startAnalysis(media.id, params, title, media.hasVideo && visionOk && useVideo);
       setJob(j);
       const done = await pollJob(j.id, setJob, stop.current);
       if (done.state === "done") onDone(done.result.projectId);
@@ -73,6 +76,7 @@ export function Setup({ media, onDone, onBack }: Props) {
 
   const running = job && (job.state === "running" || job.state === "queued");
   const sepOk = !!health?.checks.separator?.ok;
+  const visionOk = !!health?.checks.vision?.ok;
   const parsed = tuningText.split(/[\s,]+/).filter(Boolean).map(parseNote);
   const tuningValid = parsed.length >= 4 && parsed.length <= 8 && parsed.every((x) => x !== null);
 
@@ -149,13 +153,27 @@ export function Setup({ media, onDone, onBack }: Props) {
               </label>
             )}
           </div>
+          {media.hasVideo && (
+            <div className="field">
+              <label>Posición en el mástil</label>
+              <label className="row small" style={{ color: "var(--text)" }}>
+                <input type="checkbox" data-testid="use-video" checked={visionOk && useVideo} disabled={!visionOk} onChange={(e) => setUseVideo(e.target.checked)} />
+                Mirar el video para saber dónde pisa la mano (modo audiovisual)
+              </label>
+              <span className="muted small">
+                {visionOk
+                  ? "Localiza el mástil y la mano y elige entre las posiciones posibles de cada nota. Se guarda también la versión solo de audio para comparar."
+                  : `No disponible: ${health?.checks.vision?.message ?? "falta el módulo de visión"}`}
+              </span>
+            </div>
+          )}
           <div className="field">
             <label>Afinación (grave → aguda)</label>
             <select
               value={Object.keys(PRESETS).find((k) => PRESETS[k].join() === tuning.join()) ?? ""}
               onChange={(e) => {
                 const t = PRESETS[e.target.value];
-                if (t) {
+                 if (t) {
                   setTuning(t);
                   setTuningText(t.map(noteName).join(" "));
                 }

@@ -111,24 +111,35 @@ def _transition(prev, cur, prev_notes, cur_notes, prev_hand: float | None) -> fl
     return cost
 
 
-def _combos(playable: list[dict], inst: Instrument, beam: int) -> list[tuple]:
+def _note_candidates(n: dict, inst: Instrument) -> list[tuple[int, int]]:
+    """Candidatos de una nota. Una digitación fijada (``_pin``) por el usuario es la única."""
+    pin = n.get("_pin")
+    if pin is not None:
+        return [tuple(pin)]
+    return inst.candidates(n["midi"])
+
+
+def _combos(playable: list[dict], inst: Instrument, beam: int, extra=None) -> list[tuple]:
     """Combinaciones válidas (una nota por cuerda) construidas nota a nota con poda en haz,
-    para que acordes densos no exploten combinatoriamente."""
-    partial: list[tuple[tuple[tuple[int, int], ...], float]] = [((), 0.0)]
+    para que acordes densos no exploten combinatoriamente.
+
+    ``extra(n, cuerda, traste)`` añade un coste por candidato (evidencia visual)."""
+    partial: list[tuple[tuple[tuple[int, int], ...], float, float]] = [((), 0.0, 0.0)]
     for n in playable:
         nxt = []
-        for combo, _ in partial:
+        for combo, _, ex in partial:
             used = {s for s, _ in combo}
-            for s, f in inst.candidates(n["midi"]):
+            for s, f in _note_candidates(n, inst):
                 if s in used:
                     continue
                 c = combo + ((s, f),)
-                nxt.append((c, _shape_cost(c)))
+                e = ex + (extra(n, s, f) if extra else 0.0)
+                nxt.append((c, _shape_cost(c) + e, e))
         nxt.sort(key=lambda x: x[1])
         partial = nxt[: beam * 4]
         if not partial:
             return []
-    return partial[:beam]
+    return [(c, cost) for c, cost, _ in partial[:beam]]
 
 
 def _unassign(n: dict, *, out_of_range: bool, unplayable: bool) -> None:
@@ -139,12 +150,16 @@ def _unassign(n: dict, *, out_of_range: bool, unplayable: bool) -> None:
     n["unplayable"] = unplayable
 
 
-def assign(notes: list[dict], inst: Instrument, beam: int = 60, cancel=None) -> list[dict]:
+def assign(notes: list[dict], inst: Instrument, beam: int = 60, cancel=None, extra=None,
+           seen=None) -> list[dict]:
     """Rellena ``string``, ``fret``, ``alternatives``, ``fingeringConfidence``, ``outOfRange``
     y ``unplayable`` (nota en rango que no cabe en una cuerda libre de su acorde).
 
     ``notes`` debe estar ordenada por tiempo. Se modifica en el sitio. Toda nota sale con
     las claves ``string`` y ``fret`` (``None`` si no se pudo asignar).
+
+    ``extra(n, cuerda, traste)`` suma un coste por candidato (evidencia visual) y ``seen(n)``
+    indica si la nota tiene esa evidencia: solo entonces la confianza puede superar 0,85.
     """
     from .errors import EngineError
 
@@ -168,7 +183,7 @@ def assign(notes: list[dict], inst: Instrument, beam: int = 60, cancel=None) -> 
             raise EngineError("cancelled", "Análisis cancelado.")
         playable = []
         for n in g:
-            if inst.candidates(n["midi"]):
+            if _note_candidates(n, inst):
                 n["outOfRange"] = False
                 playable.append(n)
             else:
@@ -178,7 +193,7 @@ def assign(notes: list[dict], inst: Instrument, beam: int = 60, cancel=None) -> 
         playable.sort(key=lambda n: -n.get("confidence", 0))
         while True:
             ordered = sorted(playable, key=lambda n: n["midi"])
-            combos = _combos(ordered, inst, beam) if ordered else []
+            combos = _combos(ordered, inst, beam, extra) if ordered else []
             if combos or not playable:
                 break
             _unassign(playable.pop(), out_of_range=False, unplayable=True)
@@ -251,6 +266,7 @@ def assign(notes: list[dict], inst: Instrument, beam: int = 60, cancel=None) -> 
             alts.sort(key=lambda a: a["cost"])
             n["alternatives"] = [{"string": a["string"], "fret": a["fret"]} for a in alts[:3]]
             margin = alts[0]["cost"] if alts else 5.0
-            # Sin evidencia visual, la cuerda nunca es certeza: tope 0.85.
-            n["fingeringConfidence"] = round(min(0.85, 1 - math.exp(-max(0.0, margin) - 0.3)), 2)
+            # Sin evidencia visual, la cuerda nunca es certeza: tope 0,85. Con la mano vista, 0,97.
+            cap = 0.97 if seen and seen(n) else 0.85
+            n["fingeringConfidence"] = round(min(cap, 1 - math.exp(-max(0.0, margin) - 0.3)), 2)
     return notes

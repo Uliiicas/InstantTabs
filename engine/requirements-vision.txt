@@ -1,0 +1,4 @@
+# Modo audiovisual (opcional, lo instala ./iniciar.sh): seguimiento de la mano y detección del mástil.
+# MediaPipe (Apache-2.0) trae su propio OpenCV contrib; se deja elegir la rueda adecuada a la versión de macOS.
+mediapipe==1.5.0
+opencv-contrib-python>=4.10,<6
