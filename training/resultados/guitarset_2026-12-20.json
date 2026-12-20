@@ -1,0 +1,284 @@
+{
+ "fecha": "2026-12-20",
+ "metrica": "mir_eval, inicio ±50 ms, altura ±50 cents, sin exigir final; decodificación del motor",
+ "guitarset_prueba_interprete_05": {
+  "basic_pitch_umbrales_app_0.5_0.3_58ms_0.5": {
+   "precision": 0.771,
+   "recall": 0.792,
+   "f1": 0.782,
+   "recall_notas_sueltas": 0.866,
+   "recall_notas_simultaneas": 0.748,
+   "cantidad_correcta_grupos": 0.572,
+   "cantidad_correcta_sueltas": 0.705,
+   "cantidad_correcta_simultaneas": 0.301,
+   "notas_ref": 8715,
+   "notas_est": 8951
+  },
+  "basic_pitch_calibrado_0.7_0.4_58ms_0.2": {
+   "precision": 0.819,
+   "recall": 0.819,
+   "f1": 0.819,
+   "recall_notas_sueltas": 0.929,
+   "recall_notas_simultaneas": 0.752,
+   "cantidad_correcta_grupos": 0.677,
+   "cantidad_correcta_sueltas": 0.826,
+   "cantidad_correcta_simultaneas": 0.376,
+   "notas_ref": 8715,
+   "notas_est": 8712
+  },
+  "v4_umbrales_json_0.6_0.3_35ms_0.35": {
+   "precision": 0.864,
+   "recall": 0.726,
+   "f1": 0.789,
+   "recall_notas_sueltas": 0.864,
+   "recall_notas_simultaneas": 0.643,
+   "cantidad_correcta_grupos": 0.659,
+   "cantidad_correcta_sueltas": 0.819,
+   "cantidad_correcta_simultaneas": 0.334,
+   "notas_ref": 8715,
+   "notas_est": 7326
+  },
+  "v4_calibrado_0.3_0.3_35ms_0.35": {
+   "precision": 0.838,
+   "recall": 0.772,
+   "f1": 0.803,
+   "recall_notas_sueltas": 0.876,
+   "recall_notas_simultaneas": 0.709,
+   "cantidad_correcta_grupos": 0.653,
+   "cantidad_correcta_sueltas": 0.807,
+   "cantidad_correcta_simultaneas": 0.342,
+   "notas_ref": 8715,
+   "notas_est": 8031
+  },
+  "gs1_0.6_0.3_35ms_0.35": {
+   "precision": 0.846,
+   "recall": 0.883,
+   "f1": 0.864,
+   "recall_notas_sueltas": 0.897,
+   "recall_notas_simultaneas": 0.875,
+   "cantidad_correcta_grupos": 0.714,
+   "cantidad_correcta_sueltas": 0.803,
+   "cantidad_correcta_simultaneas": 0.532,
+   "notas_ref": 8715,
+   "notas_est": 9097
+  },
+  "gs1_calibrado_real_0.6_0.5_58ms_0.2": {
+   "precision": 0.844,
+   "recall": 0.887,
+   "f1": 0.865,
+   "recall_notas_sueltas": 0.919,
+   "recall_notas_simultaneas": 0.867,
+   "cantidad_correcta_grupos": 0.736,
+   "cantidad_correcta_sueltas": 0.829,
+   "cantidad_correcta_simultaneas": 0.549,
+   "notas_ref": 8715,
+   "notas_est": 9156
+  }
+ },
+ "guitarset_validacion_interprete_04_mejor_F1": {
+  "basic_pitch": {
+   "onset": 0.7,
+   "frame": 0.4,
+   "min_note_ms": 58.0,
+   "min_conf": 0.2,
+   "f1": 0.756,
+   "precision": 0.79,
+   "recall": 0.725,
+   "cantidad_correcta_grupos": 0.608
+  },
+  "v4": {
+   "onset": 0.3,
+   "frame": 0.3,
+   "min_note_ms": 35.0,
+   "min_conf": 0.35,
+   "f1": 0.731,
+   "precision": 0.798,
+   "recall": 0.673,
+   "cantidad_correcta_grupos": 0.576
+  },
+  "gs1": {
+   "onset": 0.6,
+   "frame": 0.5,
+   "min_note_ms": 58.0,
+   "min_conf": 0.2,
+   "f1": 0.789,
+   "precision": 0.807,
+   "recall": 0.772,
+   "cantidad_correcta_grupos": 0.635
+  }
+ },
+ "sintetico_prueba_40_por_nivel": {
+  "v4_0.6_0.3_35ms_0.35": {
+   "nivel0": {
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "recall_notas_sueltas": null,
+    "recall_notas_simultaneas": null,
+    "cantidad_correcta_grupos": null,
+    "cantidad_correcta_sueltas": null,
+    "cantidad_correcta_simultaneas": null,
+    "notas_ref": 0,
+    "notas_est": 0
+   },
+   "nivel1": {
+    "precision": 0.988,
+    "recall": 1.0,
+    "f1": 0.994,
+    "recall_notas_sueltas": 1.0,
+    "recall_notas_simultaneas": null,
+    "cantidad_correcta_grupos": 0.994,
+    "cantidad_correcta_sueltas": 0.994,
+    "cantidad_correcta_simultaneas": null,
+    "notas_ref": 334,
+    "notas_est": 338
+   },
+   "nivel2": {
+    "precision": 0.919,
+    "recall": 0.978,
+    "f1": 0.947,
+    "recall_notas_sueltas": 0.978,
+    "recall_notas_simultaneas": null,
+    "cantidad_correcta_grupos": 0.959,
+    "cantidad_correcta_sueltas": 0.959,
+    "cantidad_correcta_simultaneas": null,
+    "notas_ref": 581,
+    "notas_est": 618
+   },
+   "nivel3": {
+    "precision": 0.94,
+    "recall": 0.963,
+    "f1": 0.952,
+    "recall_notas_sueltas": 1.0,
+    "recall_notas_simultaneas": 0.943,
+    "cantidad_correcta_grupos": 0.876,
+    "cantidad_correcta_sueltas": 0.966,
+    "cantidad_correcta_simultaneas": 0.776,
+    "notas_ref": 655,
+    "notas_est": 671
+   },
+   "nivel4": {
+    "precision": 0.901,
+    "recall": 0.93,
+    "f1": 0.915,
+    "recall_notas_sueltas": 0.977,
+    "recall_notas_simultaneas": 0.857,
+    "cantidad_correcta_grupos": 0.847,
+    "cantidad_correcta_sueltas": 0.904,
+    "cantidad_correcta_simultaneas": 0.5,
+    "notas_ref": 797,
+    "notas_est": 822
+   },
+   "nivel5": {
+    "precision": 0.911,
+    "recall": 0.918,
+    "f1": 0.915,
+    "recall_notas_sueltas": 0.947,
+    "recall_notas_simultaneas": 0.808,
+    "cantidad_correcta_grupos": 0.872,
+    "cantidad_correcta_sueltas": 0.901,
+    "cantidad_correcta_simultaneas": 0.607,
+    "notas_ref": 1273,
+    "notas_est": 1283
+   },
+   "nivel6": {
+    "precision": 0.881,
+    "recall": 0.87,
+    "f1": 0.875,
+    "recall_notas_sueltas": 0.895,
+    "recall_notas_simultaneas": 0.792,
+    "cantidad_correcta_grupos": 0.837,
+    "cantidad_correcta_sueltas": 0.871,
+    "cantidad_correcta_simultaneas": 0.604,
+    "notas_ref": 1258,
+    "notas_est": 1242
+   }
+  },
+  "gs1_0.6_0.3_35ms_0.35": {
+   "nivel0": {
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "recall_notas_sueltas": null,
+    "recall_notas_simultaneas": null,
+    "cantidad_correcta_grupos": null,
+    "cantidad_correcta_sueltas": null,
+    "cantidad_correcta_simultaneas": null,
+    "notas_ref": 0,
+    "notas_est": 1
+   },
+   "nivel1": {
+    "precision": 0.982,
+    "recall": 1.0,
+    "f1": 0.991,
+    "recall_notas_sueltas": 1.0,
+    "recall_notas_simultaneas": null,
+    "cantidad_correcta_grupos": 0.982,
+    "cantidad_correcta_sueltas": 0.982,
+    "cantidad_correcta_simultaneas": null,
+    "notas_ref": 334,
+    "notas_est": 340
+   },
+   "nivel2": {
+    "precision": 0.918,
+    "recall": 0.966,
+    "f1": 0.941,
+    "recall_notas_sueltas": 0.966,
+    "recall_notas_simultaneas": null,
+    "cantidad_correcta_grupos": 0.929,
+    "cantidad_correcta_sueltas": 0.929,
+    "cantidad_correcta_simultaneas": null,
+    "notas_ref": 581,
+    "notas_est": 611
+   },
+   "nivel3": {
+    "precision": 0.927,
+    "recall": 0.966,
+    "f1": 0.946,
+    "recall_notas_sueltas": 1.0,
+    "recall_notas_simultaneas": 0.948,
+    "cantidad_correcta_grupos": 0.867,
+    "cantidad_correcta_sueltas": 0.957,
+    "cantidad_correcta_simultaneas": 0.767,
+    "notas_ref": 655,
+    "notas_est": 683
+   },
+   "nivel4": {
+    "precision": 0.871,
+    "recall": 0.937,
+    "f1": 0.903,
+    "recall_notas_sueltas": 0.979,
+    "recall_notas_simultaneas": 0.873,
+    "cantidad_correcta_grupos": 0.824,
+    "cantidad_correcta_sueltas": 0.875,
+    "cantidad_correcta_simultaneas": 0.512,
+    "notas_ref": 797,
+    "notas_est": 858
+   },
+   "nivel5": {
+    "precision": 0.904,
+    "recall": 0.902,
+    "f1": 0.903,
+    "recall_notas_sueltas": 0.93,
+    "recall_notas_simultaneas": 0.796,
+    "cantidad_correcta_grupos": 0.843,
+    "cantidad_correcta_sueltas": 0.874,
+    "cantidad_correcta_simultaneas": 0.554,
+    "notas_ref": 1273,
+    "notas_est": 1270
+   },
+   "nivel6": {
+    "precision": 0.874,
+    "recall": 0.863,
+    "f1": 0.868,
+    "recall_notas_sueltas": 0.887,
+    "recall_notas_simultaneas": 0.792,
+    "cantidad_correcta_grupos": 0.817,
+    "cantidad_correcta_sueltas": 0.849,
+    "cantidad_correcta_simultaneas": 0.597,
+    "notas_ref": 1258,
+    "notas_est": 1243
+   }
+  }
+ }
+}
