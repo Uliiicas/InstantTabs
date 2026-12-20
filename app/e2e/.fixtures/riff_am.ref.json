@@ -1,0 +1,175 @@
+{
+ "name": "riff_am",
+ "sampleRate": 44100,
+ "durationSec": 9.87,
+ "tuning": [
+  40,
+  45,
+  50,
+  55,
+  59,
+  64
+ ],
+ "notes": [
+  {
+   "t": 0.3,
+   "dur": 0.285,
+   "string": 1,
+   "fret": 5,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 69
+  },
+  {
+   "t": 0.6,
+   "dur": 0.285,
+   "string": 1,
+   "fret": 8,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 72
+  },
+  {
+   "t": 0.8999999999999999,
+   "dur": 0.285,
+   "string": 2,
+   "fret": 5,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 64
+  },
+  {
+   "t": 1.2,
+   "dur": 0.285,
+   "string": 2,
+   "fret": 8,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 67
+  },
+  {
+   "t": 1.5,
+   "dur": 0.285,
+   "string": 3,
+   "fret": 5,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 60
+  },
+  {
+   "t": 1.8,
+   "dur": 0.285,
+   "string": 3,
+   "fret": 7,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 62
+  },
+  {
+   "t": 2.0999999999999996,
+   "dur": 0.285,
+   "string": 4,
+   "fret": 5,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 55
+  },
+  {
+   "t": 2.4,
+   "dur": 0.285,
+   "string": 4,
+   "fret": 7,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 57
+  },
+  {
+   "t": 2.6999999999999997,
+   "dur": 1.14,
+   "string": 2,
+   "fret": 5,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 64
+  },
+  {
+   "t": 2.6999999999999997,
+   "dur": 1.14,
+   "string": 3,
+   "fret": 5,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 60
+  },
+  {
+   "t": 2.6999999999999997,
+   "dur": 1.14,
+   "string": 4,
+   "fret": 7,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 57
+  },
+  {
+   "t": 5.8999999999999995,
+   "dur": 0.57,
+   "string": 3,
+   "fret": 7,
+   "technique": "bend",
+   "bend_cents": 200.0,
+   "velocity": 0.8,
+   "midi": 62
+  },
+  {
+   "t": 6.499999999999999,
+   "dur": 0.285,
+   "string": 2,
+   "fret": 5,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 64
+  },
+  {
+   "t": 6.799999999999999,
+   "dur": 0.285,
+   "string": 2,
+   "fret": 8,
+   "technique": null,
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 67
+  },
+  {
+   "t": 7.1,
+   "dur": 1.14,
+   "string": 1,
+   "fret": 5,
+   "technique": "vibrato",
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 69
+  },
+  {
+   "t": 8.299999999999999,
+   "dur": 0.57,
+   "string": 3,
+   "fret": 9,
+   "technique": "slide_up",
+   "bend_cents": 0.0,
+   "velocity": 0.8,
+   "midi": 64
+  }
+ ]
+}

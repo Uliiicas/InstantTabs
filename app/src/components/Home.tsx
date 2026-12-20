@@ -1,0 +1,216 @@
+import { useEffect, useRef, useState } from "react";
+import { api, ApiError, pollJob } from "../api";
+import type { Health, Job } from "../types";
+import { formatTime } from "../lib/music";
+
+interface Props {
+  onMedia: (media: any) => void;
+  onOpenProject: (id: string) => void;
+}
+
+export function Home({ onMedia, onOpenProject }: Props) {
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [over, setOver] = useState(false);
+  const [recent, setRecent] = useState<any[]>([]);
+  const [health, setHealth] = useState<Health | null>(null);
+  const [healthErr, setHealthErr] = useState<string | null>(null);
+  const job = useRef<Job | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const projInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    api.health().then(setHealth).catch((e) => setHealthErr(e.message));
+    api.projects().then(setRecent).catch(() => undefined);
+  }, []);
+
+  async function importUrl() {
+    setError(null);
+    setBusy("Preparando descarga…");
+    setProgress(0);
+    try {
+      const j = await api.importUrl(url.trim());
+      job.current = j;
+      const done = await pollJob(j.id, (u) => {
+        setBusy(u.message);
+        setProgress(u.progress);
+      });
+      if (done.state === "done") onMedia(done.result.media);
+      else if (done.state === "cancelled") setBusy(null);
+      else throw new ApiError(done.error?.code ?? "link", done.error?.message ?? "No se pudo importar el enlace.");
+    } catch (e) {
+      setError(e as ApiError);
+    } finally {
+      setBusy(null);
+      job.current = null;
+    }
+  }
+
+  async function importFile(f: File) {
+    setError(null);
+    const ok = /\.(mp4|mov|m4v|wav|mp3|m4a|aac|flac|ogg|webm|mkv)$/i.test(f.name);
+    if (!ok) {
+      setError(new ApiError("bad_format", "Formato no compatible. Usa MP4, MOV, WAV o MP3."));
+      return;
+    }
+    setBusy(`Importando ${f.name}…`);
+    try {
+      const m = await api.uploadMedia(f, setProgress);
+      onMedia(m);
+    } catch (e) {
+      setError(e as ApiError);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function importProject(f: File) {
+    try {
+      const p = await api.importProject(f);
+      onOpenProject(p.id);
+    } catch (e) {
+      setError(e as ApiError);
+    }
+  }
+
+  const bad = health ? Object.entries(health.checks).filter(([k, c]) => !c.ok && ["ffmpeg", "model"].includes(k)) : [];
+
+  return (
+    <div className="home">
+      <div className="brand">
+        <img src="/icono.svg" alt="" />
+        <div>
+          <h1>InstantTabs</h1>
+          <div className="muted small">Aprende solos y riffs desde una grabación. Todo se procesa en tu equipo.</div>
+        </div>
+      </div>
+
+      {healthErr && <div className="panel error">{healthErr}</div>}
+      {bad.map(([k, c]) => (
+        <div key={k} className="panel error">
+          {c.message}
+        </div>
+      ))}
+
+      <div className="panel hero">
+        <h2>Pega el enlace de YouTube del solo que quieres aprender</h2>
+        <form
+          className="urlrow"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (url.trim()) void importUrl();
+          }}
+        >
+          <input
+            type="url"
+            aria-label="Enlace de YouTube"
+            placeholder="https://www.youtube.com/watch?v=…"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            disabled={!!busy}
+            autoFocus
+          />
+          <button className="primary" disabled={!url.trim() || !!busy}>
+            Importar enlace
+          </button>
+        </form>
+        <div className="muted small">
+          También acepta reels públicos de Instagram. Solo se descargan medios accesibles sin iniciar sesión; si un enlace únicamente
+          permite reproducción, te lo diremos y podrás importar el archivo. Usa material que tengas permiso para analizar.
+        </div>
+        {health && !health.checks.links?.ok && <div className="warn small">Falta yt-dlp: los enlaces no funcionarán hasta instalarlo.</div>}
+
+        <div
+          className={`drop ${over ? "over" : ""}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setOver(true);
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setOver(false);
+            const f = e.dataTransfer.files[0];
+            if (f) void importFile(f);
+          }}
+        >
+          <div>o arrastra aquí un archivo MP4, MOV, WAV o MP3</div>
+          <div className="row" style={{ justifyContent: "center", marginTop: 10 }}>
+            <button onClick={() => fileInput.current?.click()} disabled={!!busy}>
+              Elegir archivo…
+            </button>
+            <button onClick={() => projInput.current?.click()} disabled={!!busy}>
+              Abrir proyecto exportado…
+            </button>
+          </div>
+          <input
+            ref={fileInput}
+            type="file"
+            hidden
+            accept=".mp4,.mov,.m4v,.wav,.mp3,.m4a,video/*,audio/*"
+            onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])}
+          />
+          <input
+            ref={projInput}
+            type="file"
+            hidden
+            accept=".json"
+            onChange={(e) => e.target.files?.[0] && importProject(e.target.files[0])}
+          />
+        </div>
+
+        {busy && (
+          <div className="col">
+            <div className="row">
+              <span className="grow">{busy}</span>
+              {job.current && (
+                <button className="danger" onClick={() => job.current && api.cancelJob(job.current.id)}>
+                  Cancelar
+                </button>
+              )}
+            </div>
+            <div className="progress" role="progressbar" aria-valuenow={Math.round(progress * 100)}>
+              <div style={{ width: `${progress * 100}%` }} />
+            </div>
+          </div>
+        )}
+        {error && (
+          <div className="col">
+            <div className="error" role="alert">
+              {error.message}
+            </div>
+            <div className="row">
+              {url && (
+                <button onClick={() => importUrl()} disabled={!!busy}>
+                  Reintentar
+                </button>
+              )}
+              {["link_playback_only", "network", "link_failed", "ytdlp_missing"].includes(error.code) && (
+                <button onClick={() => fileInput.current?.click()}>Importar el archivo en su lugar</button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {recent.length > 0 && (
+        <div className="col">
+          <h3>Proyectos recientes</h3>
+          <div className="recent">
+            {recent.map((p) => (
+              <button key={p.id} onClick={() => onOpenProject(p.id)}>
+                <strong>{p.title}</strong>
+                <span className="muted small">
+                  {p.phrases} frases · {p.notes} notas · {formatTime(p.durationSec ?? 0)}
+                </span>
+                <span className="muted small">{p.updatedAt?.replace("T", " ")}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,177 @@
+// Pruebas de aceptación en navegador real contra el motor local.
+import { expect, test, type Page } from "@playwright/test";
+import { mkdirSync, writeFileSync } from "node:fs";
+
+const FIX = "e2e/.fixtures";
+const results: Record<string, unknown> = {};
+
+async function importAndAnalyze(page: Page, file = `${FIX}/riff_am.webm`) {
+  await page.goto("/");
+  const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click("text=Elegir archivo…")]);
+  await fc.setFiles(file);
+  await page.waitForSelector("text=Preparar análisis");
+  await page.click('button.primary:has-text("Analizar")');
+  await page.waitForSelector("[data-testid=phrase-count]", { timeout: 90_000 });
+  await page.waitForFunction(() => (window as any).__instanttabs?.player?.media?.readyState >= 2);
+}
+
+function watchConsole(page: Page) {
+  const errors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(e.message));
+  return errors;
+}
+
+test.afterAll(() => {
+  mkdirSync("e2e/.results", { recursive: true });
+  writeFileSync("e2e/.results/aceptacion.json", JSON.stringify(results, null, 2));
+});
+
+test("importa un video desconocido y muestra frase, tablatura y mástil", async ({ page }) => {
+  const errors = watchConsole(page);
+  await importAndAnalyze(page);
+  await expect(page.getByTestId("phrase-count")).toHaveText("Frase 1 de 2");
+  await expect(page.locator(".tab-note")).toHaveCount(16);
+  await expect(page.getByTestId("fretboard")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("el mismo evento activa la misma cuerda y traste en tablatura y mástil", async ({ page }) => {
+  await importAndAnalyze(page);
+  const project = await page.evaluate(() => (window as any).__instanttabs.project());
+  const notes = project.versions[project.activeVersion].notes.filter((n: any) => n.string);
+  let checked = 0;
+  for (const n of notes.slice(0, 12)) {
+    await page.evaluate((t) => (window as any).__instanttabs.player.seek(t), n.t + Math.min(0.05, n.dur / 2));
+    await page.waitForTimeout(120);
+    const tab = await page.$$eval(".tab-note.on", (els) => els.map((e) => `${e.getAttribute("data-string")}-${e.getAttribute("data-fret")}`).sort());
+    const fb = await page.$$eval('[data-active-note][visibility="visible"]', (els) =>
+      els.map((e) => `${e.getAttribute("data-string")}-${e.getAttribute("data-fret")}`).sort(),
+    );
+    expect(tab).toContain(`${n.string}-${n.fret}`);
+    expect(fb).toEqual(tab);
+    checked++;
+  }
+  results.coincidenciaTabMastil = { notasComprobadas: checked };
+});
+
+for (const rate of [1, 0.5]) {
+  test(`desfase de la interfaz respecto al reloj del medio a ${rate}×`, async ({ page }) => {
+    await importAndAnalyze(page);
+    await page.evaluate((r) => {
+      const pl = (window as any).__instanttabs.player;
+      pl.setRate(r);
+      pl.seek(0);
+      pl.stats.samples = [];
+    }, rate);
+    await page.getByTestId("play").click();
+    await page.waitForTimeout(6000);
+    const s = await page.evaluate(() => {
+      const pl = (window as any).__instanttabs.player;
+      pl.pause();
+      return { samples: pl.stats.samples as number[], t: pl.time, rate: pl.media.playbackRate };
+    });
+    const sorted = [...s.samples].sort((a, b) => a - b);
+    const p = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
+    const res = { muestras: sorted.length, medianaMs: p(0.5), p95Ms: p(0.95), maxMs: sorted[sorted.length - 1], rate: s.rate };
+    results[`desfase_${rate}x`] = res;
+    expect(s.rate).toBe(rate);
+    expect(sorted.length).toBeGreaterThan(100);
+    expect(res.p95Ms).toBeLessThan(80);
+    // El reloj avanzó a la velocidad pedida (±15 %)
+    expect(s.t).toBeGreaterThan(6 * rate * 0.85);
+    expect(s.t).toBeLessThan(6 * rate * 1.15 + 0.3);
+  });
+}
+
+test("búsqueda y pausa recalculan frase y notas activas", async ({ page }) => {
+  await importAndAnalyze(page);
+  await page.evaluate(() => (window as any).__instanttabs.player.seek(6.6));
+  await expect(page.getByTestId("phrase-count")).toHaveText("Frase 2 de 2");
+  await page.getByTestId("play").click();
+  await page.waitForTimeout(400);
+  await page.getByTestId("play").click(); // pausa
+  const t1 = await page.evaluate(() => (window as any).__instanttabs.player.time);
+  await page.waitForTimeout(500);
+  const t2 = await page.evaluate(() => (window as any).__instanttabs.player.time);
+  expect(t2).toBeCloseTo(t1, 3);
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByTestId("phrase-count")).toHaveText("Frase 1 de 2");
+});
+
+test("bucle de frase: diez repeticiones sin salirse del intervalo", async ({ page }) => {
+  await importAndAnalyze(page);
+  await page.keyboard.press("ArrowRight"); // frase 2
+  await expect(page.getByTestId("phrase-count")).toHaveText("Frase 2 de 2");
+  await page.click('button:has-text("Repetir frase")');
+  await page.evaluate(() => {
+    const pl = (window as any).__instanttabs.player;
+    pl.setRate(1.5);
+    pl.stats.loops = 0;
+    (window as any).__loopT = [];
+    pl.on((t: number) => (window as any).__loopT.push(t));
+  });
+  await page.getByTestId("play").click();
+  await page.waitForFunction(() => (window as any).__instanttabs.player.stats.loops >= 10, null, { timeout: 90_000 });
+  const r = await page.evaluate(() => {
+    const pl = (window as any).__instanttabs.player;
+    pl.pause();
+    const ts: number[] = (window as any).__loopT;
+    return { loop: pl.loop, min: Math.min(...ts), max: Math.max(...ts), loops: pl.stats.loops };
+  });
+  results.bucle = r;
+  expect(r.loops).toBeGreaterThanOrEqual(10);
+  expect(r.min).toBeGreaterThanOrEqual(r.loop.a - 0.05);
+  expect(r.max).toBeLessThanOrEqual(r.loop.b + 0.1);
+});
+
+test("editar, guardar, cerrar, reabrir y exportar conserva la edición", async ({ page, request }) => {
+  const errors = watchConsole(page);
+  await importAndAnalyze(page);
+  const first = page.locator(".tab-note").first();
+  const id = await first.getAttribute("data-note");
+  await first.click();
+  const fret = page.getByLabel("Traste");
+  await fret.fill("10");
+  await fret.press("Tab");
+  await expect(page.locator(`[data-note="${id}"]`)).toHaveAttribute("data-fret", "10");
+  await expect(page.getByTestId("save-state")).toHaveText("✓ Guardado", { timeout: 5000 });
+  // Deshacer / rehacer
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("Control+z");
+  await expect(page.locator(`[data-note="${id}"]`)).not.toHaveAttribute("data-fret", "10");
+  await page.keyboard.press("Control+Shift+z");
+  await expect(page.locator(`[data-note="${id}"]`)).toHaveAttribute("data-fret", "10");
+  await expect(page.getByTestId("save-state")).toHaveText("✓ Guardado", { timeout: 5000 });
+  const url = page.url();
+  await page.close();
+  const page2 = await page.context().newPage();
+  await page2.goto(url);
+  await page2.waitForSelector("[data-testid=phrase-count]");
+  await expect(page2.locator(`[data-note="${id}"]`)).toHaveAttribute("data-fret", "10");
+  const pid = url.split("/p/")[1];
+  const ex = await (await request.post(`/api/projects/${pid}/export/musicxml`, { data: {} })).json();
+  const xml = await (await request.get(ex.url)).text();
+  expect(xml).toContain("<fret>10</fret>");
+  results.edicion = { nota: id, traste: 10, musicxml: true };
+  expect(errors).toEqual([]);
+});
+
+test("enlace no compatible y archivo con formato erróneo muestran errores claros", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Enlace de YouTube").fill("https://example.com/video");
+  await page.click('button:has-text("Importar enlace")');
+  await expect(page.getByRole("alert")).toContainText("Enlace no compatible");
+  const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click("text=Elegir archivo…")]);
+  await fc.setFiles({ name: "notas.txt", mimeType: "text/plain", buffer: Buffer.from("hola") });
+  await expect(page.getByRole("alert")).toContainText("Formato no compatible");
+});
+
+test("pantalla pequeña: vistas apiladas y transporte al alcance", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await importAndAnalyze(page);
+  const tr = await page.getByTestId("transport").boundingBox();
+  expect(tr!.y + tr!.height).toBeLessThanOrEqual(845);
+  await page.screenshot({ path: "e2e/.results/movil.png" });
+});

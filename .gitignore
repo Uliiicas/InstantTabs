@@ -9,3 +9,4 @@ engine/.venv/
 .pytest_cache/
 app/test-results/
 app/playwright-report/
+e2e/.fixtures/

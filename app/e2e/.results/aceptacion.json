@@ -1,0 +1,33 @@
+{
+  "coincidenciaTabMastil": {
+    "notasComprobadas": 12
+  },
+  "desfase_1x": {
+    "muestras": 360,
+    "medianaMs": 5.706999999999907,
+    "p95Ms": 6.230000000000402,
+    "maxMs": 104.96900000000004,
+    "rate": 1
+  },
+  "desfase_0.5x": {
+    "muestras": 360,
+    "medianaMs": 9.68300000000033,
+    "p95Ms": 12.049000000000198,
+    "maxMs": 81.425,
+    "rate": 0.5
+  },
+  "bucle": {
+    "loop": {
+      "a": 5.7504,
+      "b": 9.0564
+    },
+    "min": 5.7504,
+    "max": 9.056286,
+    "loops": 10
+  },
+  "edicion": {
+    "nota": "n_7676abfa30",
+    "traste": 10,
+    "musicxml": true
+  }
+}
