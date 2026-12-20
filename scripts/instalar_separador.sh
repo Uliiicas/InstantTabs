@@ -6,8 +6,8 @@ cd "$(dirname "$0")/.."
 VENV=engine/.venv
 [ -x "$VENV/bin/python" ] || { echo "Ejecuta antes ./iniciar.sh"; exit 1; }
 if command -v uv >/dev/null; then
-  uv pip install --python "$VENV/bin/python" "demucs==4.0.1" "torch" "torchaudio"
+  uv pip install --python "$VENV/bin/python" "demucs==4.0.1" "torch==2.8.*" "torchaudio==2.8.*"
 else
-  "$VENV/bin/python" -m pip install "demucs==4.0.1" torch torchaudio
+  "$VENV/bin/python" -m pip install "demucs==4.0.1" "torch==2.8.*" "torchaudio==2.8.*"
 fi
 echo "Separador instalado. Reinicia InstantTabs y elige «Con banda» → «Separar la guitarra»."

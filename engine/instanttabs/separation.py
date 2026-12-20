@@ -28,6 +28,19 @@ def available() -> bool:
     return importlib.util.find_spec("demucs") is not None and importlib.util.find_spec("torch") is not None
 
 
+def device() -> str:
+    """«mps» en Mac con Apple Silicon (unas 10 veces más rápido: ~1 min para 6 min de audio
+    en un MacBook Air M-series); si no, CPU."""
+    try:
+        import torch
+
+        if torch.backends.mps.is_available():
+            return "mps"
+    except Exception:  # pragma: no cover - depende de la instalación
+        pass
+    return "cpu"
+
+
 def separate_guitar(src: Path, out_dir: Path, start: float, end: float | None,
                     progress: Callable[[str, float, str], None], cancel: Callable[[], bool]) -> Path:
     if not available():
@@ -44,8 +57,8 @@ def separate_guitar(src: Path, out_dir: Path, start: float, end: float | None,
         cmd += ["-t", f"{end - start:.6f}"]
     cmd += ["-vn", "-ac", "2", "-ar", "44100", str(wav)]
     subprocess.run(cmd, check=True)
-    progress("separate", 0.05, "Separando guitarra con Demucs (puede tardar varios minutos en CPU)")
-    proc = subprocess.Popen([sys.executable, "-m", "demucs", "-n", MODEL, "--two-stems", "guitar", "-d", "cpu",
+    progress("separate", 0.05, "Separando guitarra con Demucs (en CPU puede tardar varios minutos)")
+    proc = subprocess.Popen([sys.executable, "-m", "demucs", "-n", MODEL, "--two-stems", "guitar", "-d", device(),
                              "-o", str(out_dir), str(wav)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     assert proc.stdout is not None
     for line in proc.stdout:

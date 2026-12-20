@@ -108,3 +108,18 @@ Un agente independiente intentó romper el flujo con más de 40 archivos y entra
 - El error React #185 aparece al disparar más de 20 «deshacer» en menos de 30 ms; la app sigue funcionando.
 - `detail` muestra rutas temporales locales.
 - Un tono puro da confianza de tempo 1,0.
+
+## Grabación real en vivo con banda (2026-12-20)
+
+Prueba con un video de YouTube de 6 min 12 s: solo de guitarra eléctrica con distorsión, en vivo, con bajo y batería. El video, el audio y la tablatura resultante no se suben al repositorio. No hay tablatura de referencia, así que la altura se mide contra una referencia automática: f0 monofónica (pYIN) sobre la guitarra separada, solo en los cuadros donde pYIN está seguro (20 % de los cuadros). «Acierto» = fracción de esos cuadros con una nota transcrita a menos de 0,6 semitonos; «precisión» = fracción de las notas que suenan en esos cuadros que coinciden.
+
+| Versión | Notas | Acierto | Precisión |
+|---|---|---|---|
+| Antes (0.1.0, mezcla, modo «Guitarra sola») | 410 | no medible: casi todo el audio quedó sin notas | |
+| Cuadros corregidos, mezcla | 2 473 | 0,81 | 0,41 |
+| Cuadros corregidos + guitarra separada (Demucs) | 1 967 | 0,83 | 0,61 |
+
+- **Causa principal**: `time_to_frame` buscaba el cuadro en ±12 cuadros alrededor de t·86, pero los tiempos de Basic Pitch se desvían unos 6 cuadros cada 10 s (208 a los 6 min). Desde los ~20 s la confianza de cada nota se leía en cuadros equivocados y el filtro de confianza descartaba el 85 % de las notas. También afectaba a la detección de ligados. Prueba: `tests/test_transcribe_frames.py`.
+- **Separación**: con banda, el bajo y los acordes de fondo aportaban notas falsas; separar la guitarra sube la precisión de 0,41 a 0,61. En un Mac con Apple Silicon, Demucs corre en la GPU (`mps`): 1 min para 6 min de audio. Con torchaudio 2.9 o posterior Demucs 4.0.1 no puede guardar la pista (exige TorchCodec), así que el instalador fija torch y torchaudio 2.8.
+- **Modo visual (PR 5, sin fusionar)**: probado sobre 40 s de este video. La rejilla del mástil cae sobre el cuerpo o con la orientación equivocada en casi todos los cuadros revisados y la mano seguida suele ser la que pulsa las cuerdas, no la que pisa los trastes. Con tomas reales empeoraría la digitación: hace falta un detector entrenado con tomas reales.
+- **Digitación solo con audio**: en unos pocos cuadros revisados a mano (t = 97 a 129 s), la zona del mástil elegida (trastes bajos, medios o junto al cuerpo) coincide a grandes rasgos con la mano visible. Es una revisión visual de pocos cuadros, no una medición.
