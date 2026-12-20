@@ -132,6 +132,35 @@ def detect_techniques(events: list[dict], onset_strength=None) -> list[dict]:
         out.append(e)
     events = out
 
+    # 1b) Slides: notas de paso muy cortas que suben por semitonos hasta una nota → una
+    #     sola nota con slide de entrada que empieza donde empezó el deslizamiento.
+    out = []
+    i = 0
+    while i < len(events):
+        j = i
+        while (j + 1 < len(events) and events[j]["dur"] < 0.12
+               and 1 <= events[j + 1]["midi"] - events[j]["midi"] <= 2
+               and -0.03 <= events[j + 1]["t"] - events[j]["t"] <= events[j]["dur"] + 0.03):
+            j += 1
+        chain = events[i: j + 1]
+        outside = [x for x in events if all(x is not c for c in chain)]
+        if j > i and all(is_alone(c, outside + [c]) for c in chain):
+            target = events[j]
+            first = events[i]
+            target["dur"] = round(target["t"] + target["dur"] - first["t"], 4)
+            shift = target["t"] - first["t"]
+            target["pitchCurve"] = [[0.0, -100.0 * (target["midi"] - first["midi"])]] + [
+                [round(t + shift, 4), c] for t, c in target["pitchCurve"]]
+            target["t"] = first["t"]
+            target["techniques"].append({"type": "slide_up", "confidence": 0.55, "estimated": True, "into": True,
+                                         "fromMidi": first["midi"]})
+            out.append(target)
+            i = j + 1
+            continue
+        out.append(events[i])
+        i += 1
+    events = out
+
     # 2) Bends (dos notas contiguas cuya curva ya subía) y ligados
     out = []
     i = 0
@@ -146,7 +175,7 @@ def detect_techniques(events: list[dict], onset_strength=None) -> list[dict]:
             head = cents[: max(2, len(cents) // 3)]
             tail = cents[-max(2, len(cents) // 4):]
             rising_tail = cents.size > 3 and float(np.max(tail)) - float(np.median(head)) >= 60
-            if abs(gap) < 0.03 and 1 <= interval <= 3 and st < 0.75 and rising_tail:
+            if abs(gap) < 0.03 and 1 <= interval <= 3 and rising_tail:
                 bend_cents = interval * 100
                 _append_curve(e, nxt, bend_cents)
                 e["techniques"].append({"type": "bend", "cents": bend_cents, "confidence": 0.6, "estimated": True,
@@ -180,7 +209,8 @@ def detect_techniques(events: list[dict], onset_strength=None) -> list[dict]:
             if np.std(detr) > 10 and crossings >= 4 and 3.0 <= rate <= 9.0:
                 e["techniques"].append({"type": "vibrato", "confidence": round(min(0.85, 0.35 + np.std(detr) / 60), 2),
                                         "rateHz": round(rate, 1), "estimated": True})
-        if cents.size >= 4 and cents[0] <= -60 and cents[1] <= -30 and cents[2] <= cents[3] and e["dur"] > 0.15:
+        if (cents.size >= 4 and cents[0] <= -60 and cents[1] <= -30 and cents[2] <= cents[3] and e["dur"] > 0.15
+                and not any(t["type"] == "slide_up" for t in e["techniques"])):
             e["techniques"].append({"type": "slide_up", "confidence": 0.45, "estimated": True, "into": True})
     return events
 

@@ -139,12 +139,10 @@ def analyze(path: Path, params: dict | None = None, *, media_sha: str | None = N
         raise EngineError("cancelled", "Análisis cancelado.")
 
     prog("analyze", 0.2, "Detectando técnicas")
-    from basic_pitch.constants import ANNOTATIONS_FPS
-
     onsets = output["onset"]
 
     def onset_strength(t: float, midi: int) -> float:
-        f = int(round((t - offset) * ANNOTATIONS_FPS))
+        f = transcribe.time_to_frame(t - offset, onsets.shape[0])
         pi = midi - 21
         if not 0 <= pi < onsets.shape[1]:
             return 0.0

@@ -139,6 +139,24 @@ def infer(audio: np.ndarray, progress: Callable[[float], None] | None = None,
     return {k: unwrap_output(np.concatenate(v), original_length, n_overlapping_frames) for k, v in out.items()}
 
 
+def time_to_frame(t: float, n_frames: int) -> int:
+    """Cuadro del modelo que corresponde a ``t`` (s del audio decodificado).
+
+    Es la inversa de ``basic_pitch.note_creation.model_frames_to_time``, que es la que usa
+    Basic Pitch para dar tiempo a las notas: cada ventana resta un pequeño desfase, así que
+    ``round(t * 86)`` se va desviando varios cuadros a lo largo del audio."""
+    from basic_pitch.constants import ANNOTATIONS_FPS
+    from basic_pitch.note_creation import model_frames_to_time
+
+    if n_frames <= 0:
+        return 0
+    guess = int(round(t * ANNOTATIONS_FPS))
+    lo = max(0, min(n_frames - 1, guess - 12))
+    hi = max(lo + 1, min(n_frames, guess + 13))
+    times = model_frames_to_time(hi)[lo:hi]
+    return lo + int(np.argmin(np.abs(times - t)))
+
+
 def notes_from_output(output: dict[str, np.ndarray], onset_threshold: float = 0.5,
                       frame_threshold: float = 0.3, min_note_ms: float = 58.0,
                       min_midi: int = 38, max_midi: int = 92) -> list[RawNote]:
@@ -159,8 +177,8 @@ def notes_from_output(output: dict[str, np.ndarray], onset_threshold: float = 0.
     notes: list[RawNote] = []
     for start, end, pitch, amp, bends in events:
         pidx = int(pitch) - 21
-        f0 = int(np.round(start * ANNOTATIONS_FPS))
-        f1 = max(f0 + 1, int(np.round(end * ANNOTATIONS_FPS)))
+        f0 = time_to_frame(start, frames.shape[0])
+        f1 = max(f0 + 1, time_to_frame(end, frames.shape[0]))
         f0 = min(f0, frames.shape[0] - 1)
         span = frames[f0:f1, pidx] if 0 <= pidx < frames.shape[1] else np.array([amp])
         onset_peak = float(np.max(onsets[max(0, f0 - 2):f0 + 3, pidx])) if 0 <= pidx < onsets.shape[1] else 0.0

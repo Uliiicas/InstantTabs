@@ -22,7 +22,17 @@ El material es original y lo genera `python -m instanttabs.fixtures`: guitarra s
 | frase_em_graves (84 BPM, segunda grabación distinta) | 1,00 | 1,00 | 6,7 ms | 100 % | 1 | 83,4 | Mi menor |
 | silencio (ruido a −66 dBFS) | — | — | — | — | **0** | — | — |
 
-**Errores concretos:**
+**Modelo de notas reentrenado (opcional, v4 del hilo de entrenamiento, `engine/models/`)** con las mismas muestras y el mismo decodificador:
+
+| Caso | F1 Basic Pitch | F1 v4 | Inicio medio v4 |
+|---|---|---|---|
+| riff_am y sus dos variantes | 0,94 | **1,00** | 4,4–4,9 ms |
+| frase_em_graves | 1,00 | 1,00 | 6,0 ms |
+| silencio | sin notas | sin notas | — |
+
+Con v4 el slide se reconstruye desde sus notas de paso y su inicio cae en 8,295 s (5 ms de error). La digitación cambia en el slide: lo pone en la 2.ª cuerda (5) en vez de la 3.ª (9), las dos válidas. Los pesos no están en el repositorio.
+
+**Errores concretos (Basic Pitch):**
 
 - El slide de riff_am (E4 en t = 8,30 s) se detecta en 8,353 s, 53 ms tarde, porque el modelo marca el ataque al llegar a la altura. Por eso cuenta como fallo y como nota de más con la tolerancia de 50 ms. La técnica sí se detecta.
 - El vibrato de 35 cents en el Mi grave (frase_em_graves) no se detecta: la curva del modelo apenas oscila en ese registro.
