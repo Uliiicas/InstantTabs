@@ -27,6 +27,16 @@ git clone https://github.com/Uliiicas/InstantTabs && cd InstantTabs
 
 La primera vez crea `engine/.venv`, instala las dependencias fijadas (`engine/requirements.lock`), compila la interfaz y abre `http://127.0.0.1:8765`. Después arranca en segundos. El servicio solo escucha en `127.0.0.1`. Los proyectos y medios se guardan en `~/InstantTabs` (se puede cambiar, ver `config.ejemplo.env`).
 
+### Abrir con doble clic (macOS)
+
+Después de la primera vez no hace falta usar la Terminal:
+
+- **Doble clic en `InstantTabs.command`** (en la carpeta del repo). Se abre una ventana de Terminal que trae la última versión de GitHub, arranca el motor y abre el navegador. Si la app ya estaba abierta, solo abre el navegador.
+- **Para tenerla en Launchpad, Spotlight o el Dock**, ejecuta una vez `./scripts/crear_app_macos.sh`. Crea `~/Applications/InstantTabs.app` con su icono; arrástrala al Dock y ábrela con un clic. Si mueves la carpeta del repo, vuelve a ejecutar el script.
+- **Para cerrarla**, pulsa `Ctrl+C` en la ventana de Terminal o ciérrala.
+
+La actualización automática solo avanza (`git pull --ff-only`) y no toca nada si tienes cambios locales. Si cambiaron las dependencias o la interfaz, las reinstala o recompila sola. Para desactivarla: `INSTANTTABS_SIN_ACTUALIZAR=1`.
+
 `./iniciar.sh --reinstalar` rehace el entorno. El arranque también instala el modo audiovisual (MediaPipe + OpenCV, unos 120 MB, y el modelo de mano de 7,8 MB). Si no hay red o falla, la app funciona solo con audio; `./iniciar.sh --vision` lo reintenta y `INSTANTTABS_SIN_VISION=1` lo omite. `./scripts/instalar_separador.sh` añade el separador de guitarra opcional (Demucs, unos 800 MB con PyTorch).
 
 ## Cómo probar tu primer solo
@@ -71,14 +81,14 @@ Para probar sin enlace, usa las muestras originales de `samples/` (por ejemplo `
 | Modo audiovisual: detección del mástil, seguimiento de la mano y digitación combinada | Verificada con video sintético | `engine/tests/test_vision.py` y prueba de navegador: mástil dibujado con una mano real fotografiada; 21 de 21 notas visibles en su sitio (solo audio: 5 de 21), también en espejo y sin cejuela visible. Sin evaluar todavía con video real |
 | Modo audiovisual: vuelta al audio con la mano oculta, versiones comparables, recalcular frase | Verificada con video sintético | Aviso «Mano no visible entre … s», notas marcadas `audio`, digitaciones del usuario respetadas |
 | Modo audiovisual: calibración manual (4 puntos) y video en espejo | Verificada en motor y geometría; clic de calibración sin prueba de navegador | Misma geometría en motor e interfaz (`neck_model.py`, `lib/neck.ts`); prueba con la homografía real |
-| Paquete .app de macOS | **Pendiente** | No se puede compilar para macOS desde Linux; se usa `./iniciar.sh` |
+| Abrir con doble clic (`InstantTabs.command`, `InstantTabs.app` creada con `scripts/crear_app_macos.sh`) | Implementada sin verificar en Mac | La lógica de actualización se probó en Linux con un repo de prueba; la .app abre Terminal y no es un paquete firmado autónomo |
 
 ## Modelos y licencias
 
 | Componente | Licencia | Tamaño |
 |---|---|---|
 | Basic Pitch (Spotify), modelo ICASSP 2022 en ONNX, incluido en el paquete `basic-pitch==0.4.0` | Apache-2.0 | 230 KB de pesos |
-| Modelo de notas de InstantTabs (`engine/models/instanttabs_notes.onnx`, predeterminado): Basic Pitch + refinador entrenado con audio sintético propio | Apache-2.0 (deriva de Basic Pitch, ver `engine/models/NOTICE`) | 422 KB |
+| Modelo de notas de InstantTabs (`engine/models/instanttabs_notes.onnx`, predeterminado): Basic Pitch + refinador gs1 entrenado con audio sintético propio y GuitarSet (Xi et al. 2018, CC BY 4.0) | Apache-2.0 (deriva de Basic Pitch, ver `engine/models/NOTICE`); datos de entrenamiento con crédito CC BY a GuitarSet | 422 KB |
 | onnxruntime (CPU) | MIT | unos 15 MB |
 | Demucs `htdemucs_6s` (opcional) | MIT | unos 80 MB de pesos más PyTorch |
 | yt-dlp | Unlicense | 3 MB |

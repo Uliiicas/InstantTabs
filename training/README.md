@@ -99,13 +99,53 @@ Detalle completo: `resultados/prueba_2026-12-20.json`.
 
 ### Límites (honestos)
 
-- **Todo esto es audio sintético.** La mejora en guitarra real no está medida
-  hasta evaluar con GuitarSet (intérprete 05, nunca visto). Puede ser menor.
+- Las cifras de arriba son con audio sintético. La medición con guitarra real
+  está en la sección siguiente: v4 casi no mejoraba ahí, y por eso se entrenó gs1.
 - La precisión perfecta no existe: con acordes rasgueados, armónicos fuertes,
   distorsión o mezcla con banda, siempre quedan notas dudosas. El 40 % de los
   grupos simultáneos todavía sale con una nota de más o de menos.
 - Las notas de menos de ~35 ms, los slides (empiezan en otra altura) y los
   bends sostenidos siguen siendo los errores más comunes.
+
+## Guitarra real: GuitarSet (2026-12-20)
+
+GuitarSet (guitarra acústica, CC BY 4.0) separado por intérprete: 00–03
+entrenamiento, 04 validación (umbrales), 05 prueba (nunca visto, 60
+grabaciones, 8 715 notas). El audio no se sube al repo.
+
+| Modelo (umbrales) | F1 real | Precisión | Recall | Recall en notas simultáneas | Cantidad correcta |
+|---|---|---|---|---|---|
+| App hoy: Basic Pitch (0,5/0,3, 58 ms) | 0,782 | 0,771 | 0,792 | 0,748 | 57 % |
+| Basic Pitch recalibrado en val. real | 0,819 | 0,819 | 0,819 | 0,752 | 68 % |
+| v4, solo sintético (0,6/0,3, 35 ms) | 0,789 | 0,864 | 0,726 | 0,643 | 66 % |
+| **gs1: sintético + GuitarSet (0,6/0,3, 35 ms)** | **0,864** | **0,846** | **0,883** | **0,875** | **71 %** |
+
+- v4 aprendido solo con síntesis era conservador con audio real: perdía notas,
+  sobre todo dentro de acordes.
+- gs1 = mismo refinador y currículo, pero la mitad de cada lote sale de
+  GuitarSet de entrenamiento (`--real-frac 0.5`; carpeta `guitarset` = nivel 7).
+- En la prueba sintética gs1 queda ≈1 punto debajo de v4 en cada nivel
+  (frases rápidas 0,915 → 0,903; condiciones difíciles 0,875 → 0,868).
+- Umbrales: en validación real gs1 da casi lo mismo con 0,6/0,5/58 ms (0,789)
+  que con 0,6/0,3/35 ms (0,785); se dejan los de 35 ms porque las notas cortas
+  de los solos rápidos los necesitan.
+- Límites: GuitarSet es acústica limpia, sin distorsión ni banda; las
+  grabaciones son de 6 personas en un mismo estudio. Con guitarra eléctrica
+  con efectos y mezcla de YouTube el resultado probablemente sea menor.
+
+Uso:
+
+```bash
+python -m itrain.guitarset descargas/ datos/
+python -m itrain.dataset datos --split train --per-level 250
+python -m itrain.dataset datos --split val --per-level 25
+python -m itrain.features datos/train datos/feat_train --work datos/work
+python -m itrain.features datos/val datos/feat_val --work datos/work
+python -m itrain.train datos/feat_train datos/feat_val --work datos/work --out modelos/gs1 \
+    --arch refiner --steps 500 --final-steps 1000 --lr 1e-3 --real-frac 0.5
+```
+
+Detalle: `resultados/guitarset_2026-12-20.json`.
 
 ### Prueba con las muestras del motor (`samples/`, pipeline completo)
 

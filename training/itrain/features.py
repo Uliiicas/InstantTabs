@@ -21,6 +21,7 @@ HOP = 256
 SR = 22050
 FPS = SR / HOP
 IGNORE = 2
+REAL_LEVEL = 7  # GuitarSet (audio real), carpeta «guitarset» en vez de «nivel7»
 # Desplazamiento de las etiquetas en cuadros. Medido: con 0 los inicios salen
 # a +3 ms del real; con +1,37 (el pico del modelo original) salían a +16 ms.
 LATENCY_FRAMES = 0.0
@@ -71,7 +72,11 @@ def windows(audio: np.ndarray, seconds_hop: float = 1.5):
         yield s / SR, w
 
 
-def build(src: Path, dst: Path, workdir: Path, levels=range(0, 7)):
+def level_dir(src: Path, lv: int) -> Path:
+    return src / ("guitarset" if lv == REAL_LEVEL else f"nivel{lv}")
+
+
+def build(src: Path, dst: Path, workdir: Path, levels=range(0, 8)):
     import onnxruntime as ort
 
     fe, _, _ = split(workdir)
@@ -80,12 +85,14 @@ def build(src: Path, dst: Path, workdir: Path, levels=range(0, 7)):
     sess = ort.InferenceSession(str(fe), so, providers=["CPUExecutionProvider"])
     dst.mkdir(parents=True, exist_ok=True)
     for lv in levels:
-        wavs = sorted((src / f"nivel{lv}").glob("*.wav"))
+        wavs = sorted(level_dir(src, lv).glob("*.wav"))
         if not wavs:
             continue
         items = []
         for wav in wavs:
             audio, _ = sf.read(wav, dtype="float32")
+            if audio.ndim > 1:
+                audio = audio.mean(axis=1)
             ref = json.loads(wav.with_suffix(".json").read_text())
             for st, w in windows(audio):
                 items.append((w, targets(ref["notes"], st)))

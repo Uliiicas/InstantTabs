@@ -9,4 +9,5 @@ mir_eval
 soundfile
 pretty_midi
 scipy
+resampy<0.4.3  # lo importa basic_pitch (instalado con --no-deps)
 numba
