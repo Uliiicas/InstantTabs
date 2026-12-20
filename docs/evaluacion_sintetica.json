@@ -7,8 +7,8 @@
    "matched": 11,
    "ref": 11,
    "est": 11,
-   "meanOnsetErrorMs": 6.7,
-   "maxOnsetErrorMs": 32.1,
+   "meanOnsetErrorMs": 6.0,
+   "maxOnsetErrorMs": 13.8,
    "fingeringAccuracy": 1.0,
    "fingeringEvaluated": 11,
    "missed": [],
@@ -24,136 +24,31 @@
    "phrases": 1,
    "bpm": 83.35,
    "key": "Mi menor",
-   "engineSeconds": 3.06
+   "engineSeconds": 2.85
   },
   "riff_am": {
-   "precision": 0.938,
-   "recall": 0.938,
-   "f1": 0.938,
-   "matched": 15,
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "matched": 16,
    "ref": 16,
    "est": 16,
-   "meanOnsetErrorMs": 5.3,
+   "meanOnsetErrorMs": 4.9,
    "maxOnsetErrorMs": 11.2,
-   "fingeringAccuracy": 1.0,
-   "fingeringEvaluated": 15,
-   "missed": [
-    {
-     "t": 8.3,
-     "midi": 64
-    }
-   ],
-   "extra": [
-    {
-     "t": 8.353,
-     "midi": 64,
-     "confidence": 0.623
-    }
-   ],
-   "fingeringErrors": [],
-   "techniques": [
-    {
-     "t": 5.9,
-     "technique": "bend",
-     "detected": true
-    },
-    {
-     "t": 7.1,
-     "technique": "vibrato",
-     "detected": true
-    },
-    {
-     "t": 8.3,
-     "technique": "slide_up",
-     "detected": true
-    }
-   ],
-   "phrases": 2,
-   "bpm": 99.38,
-   "key": "La menor",
-   "engineSeconds": 0.29
-  },
-  "riff_am_desplazado_500ms": {
-   "precision": 0.938,
-   "recall": 0.938,
-   "f1": 0.938,
-   "matched": 15,
-   "ref": 16,
-   "est": 16,
-   "meanOnsetErrorMs": 5.4,
-   "maxOnsetErrorMs": 10.7,
-   "fingeringAccuracy": 1.0,
-   "fingeringEvaluated": 15,
-   "missed": [
-    {
-     "t": 8.8,
-     "midi": 64
-    }
-   ],
-   "extra": [
-    {
-     "t": 8.852,
-     "midi": 64,
-     "confidence": 0.619
-    }
-   ],
-   "fingeringErrors": [],
-   "techniques": [
-    {
-     "t": 6.4,
-     "technique": "bend",
-     "detected": true
-    },
-    {
-     "t": 7.6,
-     "technique": "vibrato",
-     "detected": true
-    },
-    {
-     "t": 8.8,
-     "technique": "slide_up",
-     "detected": true
-    }
-   ],
-   "phrases": 2,
-   "bpm": 99.38,
-   "key": "La menor",
-   "engineSeconds": 0.32
-  },
-  "riff_am_nota_cambiada": {
-   "precision": 0.938,
-   "recall": 0.938,
-   "f1": 0.938,
-   "matched": 15,
-   "ref": 16,
-   "est": 16,
-   "meanOnsetErrorMs": 5.3,
-   "maxOnsetErrorMs": 11.2,
-   "fingeringAccuracy": 0.933,
-   "fingeringEvaluated": 15,
-   "missed": [
-    {
-     "t": 8.3,
-     "midi": 64
-    }
-   ],
-   "extra": [
-    {
-     "t": 8.353,
-     "midi": 64,
-     "confidence": 0.623
-    }
-   ],
+   "fingeringAccuracy": 0.938,
+   "fingeringEvaluated": 16,
+   "missed": [],
+   "extra": [],
    "fingeringErrors": [
     {
-     "t": 1.2,
-     "midi": 69,
+     "t": 8.3,
+     "midi": 64,
      "ref": [
-      2,
-      10
+      3,
+      9
      ],
      "est": [
-      1,
+      2,
       5
      ]
     }
@@ -178,7 +73,117 @@
    "phrases": 2,
    "bpm": 99.38,
    "key": "La menor",
-   "engineSeconds": 0.3
+   "engineSeconds": 0.32
+  },
+  "riff_am_desplazado_500ms": {
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "matched": 16,
+   "ref": 16,
+   "est": 16,
+   "meanOnsetErrorMs": 4.4,
+   "maxOnsetErrorMs": 8.4,
+   "fingeringAccuracy": 0.938,
+   "fingeringEvaluated": 16,
+   "missed": [],
+   "extra": [],
+   "fingeringErrors": [
+    {
+     "t": 8.8,
+     "midi": 64,
+     "ref": [
+      3,
+      9
+     ],
+     "est": [
+      2,
+      5
+     ]
+    }
+   ],
+   "techniques": [
+    {
+     "t": 6.4,
+     "technique": "bend",
+     "detected": true
+    },
+    {
+     "t": 7.6,
+     "technique": "vibrato",
+     "detected": true
+    },
+    {
+     "t": 8.8,
+     "technique": "slide_up",
+     "detected": true
+    }
+   ],
+   "phrases": 2,
+   "bpm": 99.38,
+   "key": "La menor",
+   "engineSeconds": 0.41
+  },
+  "riff_am_nota_cambiada": {
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "matched": 16,
+   "ref": 16,
+   "est": 16,
+   "meanOnsetErrorMs": 4.9,
+   "maxOnsetErrorMs": 11.2,
+   "fingeringAccuracy": 0.875,
+   "fingeringEvaluated": 16,
+   "missed": [],
+   "extra": [],
+   "fingeringErrors": [
+    {
+     "t": 1.2,
+     "midi": 69,
+     "ref": [
+      2,
+      10
+     ],
+     "est": [
+      1,
+      5
+     ]
+    },
+    {
+     "t": 8.3,
+     "midi": 64,
+     "ref": [
+      3,
+      9
+     ],
+     "est": [
+      2,
+      5
+     ]
+    }
+   ],
+   "techniques": [
+    {
+     "t": 5.9,
+     "technique": "bend",
+     "detected": true
+    },
+    {
+     "t": 7.1,
+     "technique": "vibrato",
+     "detected": true
+    },
+    {
+     "t": 8.3,
+     "technique": "slide_up",
+     "detected": true
+    }
+   ],
+   "phrases": 2,
+   "bpm": 99.38,
+   "key": "La menor",
+   "engineSeconds": 0.41
   },
   "silencio": {
    "precision": 1.0,
@@ -191,7 +196,7 @@
    "phrases": 0,
    "bpm": 103.36,
    "key": null,
-   "engineSeconds": 0.24
+   "engineSeconds": 0.29
   }
  }
 }
