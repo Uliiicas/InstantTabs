@@ -311,7 +311,7 @@ async def reanalyze_phrase(project_id: str, req: Request):
     params = pipeline.normalize_params({
         "tuning": s["tuning"], "capo": s["capo"], "frets": s["frets"], "mode": s["mode"],
         "trimStart": max(0.0, phrase["start"] - margin), "trimEnd": phrase["end"] + margin,
-        "onsetThreshold": body.get("onsetThreshold", 0.5), "frameThreshold": body.get("frameThreshold", 0.3),
+        "onsetThreshold": body.get("onsetThreshold"), "frameThreshold": body.get("frameThreshold"),
     })
     path = store.media_file(project["media"]["id"])
 

@@ -24,8 +24,8 @@ DEFAULT_PARAMS = {
     "tuning": fingering.STANDARD_TUNING,
     "capo": 0,
     "frets": 24,
-    "onsetThreshold": 0.5,
-    "frameThreshold": 0.3,
+    "onsetThreshold": None,  # None = valor calibrado del modelo (transcribe.model_config)
+    "frameThreshold": None,
     "useStem": False,        # usar pista de guitarra separada si existe
 }
 
@@ -65,6 +65,11 @@ def normalize_params(p: dict | None) -> dict:
     out["trimEnd"] = None if out["trimEnd"] in (None, "") else _num(out["trimEnd"], "fin del recorte", 0, 86400)
     if out["trimEnd"] is not None and out["trimEnd"] <= out["trimStart"] + 0.2:
         raise EngineError("bad_params", "El recorte debe durar al menos 0,2 s.")
+    cfg = transcribe.model_config()
+    if out["onsetThreshold"] is None:
+        out["onsetThreshold"] = cfg["onsetThreshold"]
+    if out["frameThreshold"] is None:
+        out["frameThreshold"] = cfg["frameThreshold"]
     out["onsetThreshold"] = _num(out["onsetThreshold"], "sensibilidad de ataques", 0.05, 0.95)
     out["frameThreshold"] = _num(out["frameThreshold"], "umbral de notas", 0.05, 0.95)
     out["useStem"] = bool(out["useStem"])
@@ -127,8 +132,9 @@ def analyze(path: Path, params: dict | None = None, *, media_sha: str | None = N
     prog("transcribe", 0.0, "Transcribiendo notas con Basic Pitch (CPU)")
     output = transcribe.infer(audio, progress=lambda f: prog("transcribe", f, "Transcribiendo notas"),
                               cancel=cancel)
-    raw = transcribe.notes_from_output(output, p["onsetThreshold"], p["frameThreshold"])
-    raw = analysis.gate_notes(raw, audio, transcribe.SAMPLE_RATE)
+    cfg = transcribe.model_config()
+    raw = transcribe.notes_from_output(output, p["onsetThreshold"], p["frameThreshold"], min_note_ms=cfg["minNoteMs"])
+    raw = analysis.gate_notes(raw, audio, transcribe.SAMPLE_RATE, min_conf=cfg["gateMinConfidence"])
     if cancel and cancel():
         raise EngineError("cancelled", "Análisis cancelado.")
 

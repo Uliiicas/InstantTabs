@@ -28,7 +28,7 @@ export function Inspector({
   const [pitchText, setPitchText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [thr, setThr] = useState(0.5);
+  const [thr, setThr] = useState<number>(() => Number(ops.activeVersion(project).params?.onsetThreshold ?? 0.5));
   const offset = s.tabOffsetMs / 1000;
 
   async function reanalyze() {

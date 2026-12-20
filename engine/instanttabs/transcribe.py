@@ -8,7 +8,9 @@ poder informar progreso real y cancelar entre ventanas.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -32,7 +34,11 @@ class RawNote:
     curve: list[tuple[float, float]]  # (segundos desde el inicio, cents)
 
 
-def model_path() -> Path:
+CUSTOM_MODEL = Path(__file__).resolve().parents[1] / "models" / "instanttabs_notes.onnx"
+DEFAULT_CONFIG = {"onsetThreshold": 0.5, "frameThreshold": 0.3, "minNoteMs": 58.0, "gateMinConfidence": 0.5}
+
+
+def _basic_pitch_path() -> Path:
     try:
         from basic_pitch import ICASSP_2022_MODEL_PATH  # noqa: WPS433
     except Exception as exc:  # pragma: no cover - depende de la instalación
@@ -47,6 +53,36 @@ def model_path() -> Path:
     return onnx
 
 
+def model_path() -> Path:
+    """Modelo de notas: INSTANTTABS_NOTES_MODEL, luego engine/models/instanttabs_notes.onnx
+    (modelo afinado, misma interfaz que nmp.onnx) y, si no existe, Basic Pitch original."""
+    env = os.environ.get("INSTANTTABS_NOTES_MODEL")
+    if env:
+        p = Path(env).expanduser()
+        if not p.is_file():
+            raise EngineError("model_missing", f"INSTANTTABS_NOTES_MODEL apunta a un archivo inexistente: {p}")
+        return p
+    if CUSTOM_MODEL.is_file():
+        return CUSTOM_MODEL
+    return _basic_pitch_path()
+
+
+def model_config() -> dict:
+    """Umbrales calibrados del modelo (JSON junto a los pesos); valores de Basic Pitch si no hay."""
+    cfg = dict(DEFAULT_CONFIG)
+    side = model_path().with_suffix(".json")
+    if side.is_file():
+        try:
+            data = json.loads(side.read_text())
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            data = {}
+        for k in cfg:
+            v = data.get(k)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                cfg[k] = float(v)
+    return cfg
+
+
 def model_fingerprint() -> dict:
     p = model_path()
     from importlib.metadata import version
@@ -58,20 +94,23 @@ def model_fingerprint() -> dict:
         "weightsSha256": hashlib.sha256(p.read_bytes()).hexdigest()[:16],
         "weightsBytes": p.stat().st_size,
         "runtime": "onnxruntime-cpu",
+        "config": model_config(),
     }
 
 
 _MODEL = None
+_MODEL_PATH: Path | None = None
 
 
 def load_model():
-    global _MODEL
-    if _MODEL is None:
+    global _MODEL, _MODEL_PATH
+    if _MODEL is None or _MODEL_PATH != model_path():
         try:
             from basic_pitch.inference import Model
         except Exception as exc:
             raise EngineError("model_missing", "No se pudo cargar basic-pitch.", detail=str(exc)) from exc
-        _MODEL = Model(model_path())
+        _MODEL_PATH = model_path()
+        _MODEL = Model(_MODEL_PATH)
     return _MODEL
 
 
