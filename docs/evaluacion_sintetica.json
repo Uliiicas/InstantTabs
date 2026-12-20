@@ -7,8 +7,8 @@
    "matched": 11,
    "ref": 11,
    "est": 11,
-   "meanOnsetErrorMs": 6.0,
-   "maxOnsetErrorMs": 13.8,
+   "meanOnsetErrorMs": 4.8,
+   "maxOnsetErrorMs": 11.1,
    "fingeringAccuracy": 1.0,
    "fingeringEvaluated": 11,
    "missed": [],
@@ -18,13 +18,13 @@
     {
      "t": 4.071,
      "technique": "vibrato",
-     "detected": false
+     "detected": true
     }
    ],
    "phrases": 1,
    "bpm": 83.35,
    "key": "Mi menor",
-   "engineSeconds": 2.85
+   "engineSeconds": 3.13
   },
   "riff_am": {
    "precision": 1.0,
@@ -33,8 +33,8 @@
    "matched": 16,
    "ref": 16,
    "est": 16,
-   "meanOnsetErrorMs": 4.9,
-   "maxOnsetErrorMs": 11.2,
+   "meanOnsetErrorMs": 7.4,
+   "maxOnsetErrorMs": 17.9,
    "fingeringAccuracy": 0.938,
    "fingeringEvaluated": 16,
    "missed": [],
@@ -73,7 +73,7 @@
    "phrases": 2,
    "bpm": 99.38,
    "key": "La menor",
-   "engineSeconds": 0.32
+   "engineSeconds": 0.38
   },
   "riff_am_desplazado_500ms": {
    "precision": 1.0,
@@ -82,8 +82,8 @@
    "matched": 16,
    "ref": 16,
    "est": 16,
-   "meanOnsetErrorMs": 4.4,
-   "maxOnsetErrorMs": 8.4,
+   "meanOnsetErrorMs": 4.8,
+   "maxOnsetErrorMs": 17.1,
    "fingeringAccuracy": 0.938,
    "fingeringEvaluated": 16,
    "missed": [],
@@ -122,7 +122,7 @@
    "phrases": 2,
    "bpm": 99.38,
    "key": "La menor",
-   "engineSeconds": 0.41
+   "engineSeconds": 0.42
   },
   "riff_am_nota_cambiada": {
    "precision": 1.0,
@@ -131,8 +131,8 @@
    "matched": 16,
    "ref": 16,
    "est": 16,
-   "meanOnsetErrorMs": 4.9,
-   "maxOnsetErrorMs": 11.2,
+   "meanOnsetErrorMs": 7.4,
+   "maxOnsetErrorMs": 17.9,
    "fingeringAccuracy": 0.875,
    "fingeringEvaluated": 16,
    "missed": [],
@@ -183,7 +183,7 @@
    "phrases": 2,
    "bpm": 99.38,
    "key": "La menor",
-   "engineSeconds": 0.41
+   "engineSeconds": 0.42
   },
   "silencio": {
    "precision": 1.0,
@@ -196,7 +196,7 @@
    "phrases": 0,
    "bpm": 103.36,
    "key": null,
-   "engineSeconds": 0.29
+   "engineSeconds": 0.3
   }
  }
 }

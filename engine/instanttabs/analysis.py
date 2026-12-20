@@ -174,7 +174,12 @@ def detect_techniques(events: list[dict], onset_strength=None) -> list[dict]:
             st = strength(nxt["t"], nxt["midi"])
             head = cents[: max(2, len(cents) // 3)]
             tail = cents[-max(2, len(cents) // 4):]
-            rising_tail = cents.size > 3 and float(np.max(tail)) - float(np.median(head)) >= 60
+            # Un bend sube de forma gradual: además de llegar a +60 cents, al menos 2 cuadros del final
+            # deben estar ya por encima (+30). Un único cuadro alto al final suele ser el contorno de la
+            # nota siguiente que se cuela, no un bend.
+            base_c = float(np.median(head))
+            rising_tail = (cents.size > 3 and float(np.max(tail)) - base_c >= 60
+                           and int(np.sum(tail - base_c >= 30)) >= 2)
             if abs(gap) < 0.03 and 1 <= interval <= 3 and rising_tail:
                 bend_cents = interval * 100
                 _append_curve(e, nxt, bend_cents)

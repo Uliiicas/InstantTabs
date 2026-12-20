@@ -22,7 +22,7 @@ El material es original y lo genera `python -m instanttabs.fixtures`: guitarra s
 | frase_em_graves (84 BPM, segunda grabación distinta) | 1,00 | 1,00 | 6,7 ms | 100 % | 1 | 83,4 | Mi menor |
 | silencio (ruido a −66 dBFS) | — | — | — | — | **0** | — | — |
 
-**Modelo de notas reentrenado (v4, predeterminado desde el 2026-12-20, `engine/models/`)** con las mismas muestras y el mismo decodificador:
+**Modelo de notas reentrenado (v4; predeterminado hasta que lo reemplazó gs1, ver abajo)** con las mismas muestras y el mismo decodificador:
 
 | Caso | F1 Basic Pitch | F1 v4 | Inicio medio v4 |
 |---|---|---|---|
@@ -31,6 +31,16 @@ El material es original y lo genera `python -m instanttabs.fixtures`: guitarra s
 | silencio | sin notas | sin notas | — |
 
 Con v4 el slide se reconstruye desde sus notas de paso y su inicio cae en 8,295 s (5 ms de error). La digitación cambia en el slide: lo pone en la 2.ª cuerda (5) en vez de la 3.ª (9), las dos válidas. Ulises autorizó subir los pesos (422 KB) y usarlos por defecto el 2026-12-20.
+
+**Modelo gs1 (predeterminado desde el 2026-12-20, `engine/models/`).** Entrenado con audio sintético propio y GuitarSet (intérpretes 00–03). En GuitarSet, con un intérprete que no vio, da F1 0,864 frente a 0,789 de v4 (medido por el hilo de entrenamiento). En las muestras sintéticas, con el decodificador de la app:
+
+| Caso | F1 gs1 | Digitación | Técnicas detectadas |
+|---|---|---|---|
+| riff_am y sus dos variantes | 1,00 | 0,875–0,938 | bend, vibrato y slide (3 de 3) |
+| frase_em_graves | 1,00 | 1,00 | vibrato del Mi grave (1 de 1, ni Basic Pitch ni v4 lo detectaban) |
+| silencio | sin notas | — | — |
+
+Al principio gs1 perdía 2 notas por muestra: el contorno de la nota siguiente aparecía en el último cuadro de la anterior (+233 cents) y el motor lo tomaba como bend y fusionaba las dos notas. Ahora un bend exige que la subida sea gradual: al menos 2 cuadros del final por encima de +30 cents. Con este cambio, Basic Pitch, v4 y gs1 pasan las 44 pruebas del motor.
 
 **Errores concretos (Basic Pitch):**
 
