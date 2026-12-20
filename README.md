@@ -76,7 +76,7 @@ Para probar sin enlace, usa las muestras originales de `samples/` (por ejemplo `
 | Componente | Licencia | Tamaño |
 |---|---|---|
 | Basic Pitch (Spotify), modelo ICASSP 2022 en ONNX, incluido en el paquete `basic-pitch==0.4.0` | Apache-2.0 | 230 KB de pesos |
-| Modelo de notas de InstantTabs (`engine/models/instanttabs_notes.onnx`, predeterminado): Basic Pitch + refinador entrenado con audio sintético propio | Apache-2.0 (deriva de Basic Pitch, ver `engine/models/NOTICE`) | 422 KB |
+| Modelo de notas de InstantTabs (`engine/models/instanttabs_notes.onnx`, predeterminado): Basic Pitch + refinador gs1 entrenado con audio sintético propio y GuitarSet (Xi et al. 2018, CC BY 4.0) | Apache-2.0 (deriva de Basic Pitch, ver `engine/models/NOTICE`); datos de entrenamiento con crédito CC BY a GuitarSet | 422 KB |
 | onnxruntime (CPU) | MIT | unos 15 MB |
 | Demucs `htdemucs_6s` (opcional) | MIT | unos 80 MB de pesos más PyTorch |
 | yt-dlp | Unlicense | 3 MB |

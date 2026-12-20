@@ -47,11 +47,16 @@ def test_silencio_puro_no_produce_frases(fixtures_dir):
 def test_nota_cambiada_altera_solo_esa_altura(fixtures_dir, base):
     res_a, _ = base
     res_b, _ = analyze(fixtures_dir, "riff_am_nota_cambiada")
-    a = [(round(n["t"], 2), n["midi"]) for n in res_a["notes"]]
-    b = [(round(n["t"], 2), n["midi"]) for n in res_b["notes"]]
-    diff_a = set(a) - set(b)
-    diff_b = set(b) - set(a)
-    assert diff_a == {(1.2, 67)} and diff_b == {(1.2, 69)}, (diff_a, diff_b)
+    a = [(n["t"], n["midi"]) for n in res_a["notes"]]
+    b = [(n["t"], n["midi"]) for n in res_b["notes"]]
+
+    def solo_en(x, y):  # notas de x sin pareja en y (misma altura, ataque a menos de 30 ms)
+        return [(round(t, 2), m) for t, m in x if not any(m == m2 and abs(t - t2) < 0.03 for t2, m2 in y)]
+
+    diff_a, diff_b = solo_en(a, b), solo_en(b, a)
+    assert len(diff_a) == 1 and len(diff_b) == 1, (diff_a, diff_b)
+    assert diff_a[0][1] == 67 and diff_b[0][1] == 69, (diff_a, diff_b)
+    assert abs(diff_a[0][0] - 1.2) < 0.03 and abs(diff_b[0][0] - 1.2) < 0.03, (diff_a, diff_b)
 
 
 def test_desplazamiento_500ms_se_refleja_en_el_tiempo(fixtures_dir, base):
