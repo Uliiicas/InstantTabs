@@ -197,7 +197,9 @@ test("modo audiovisual: la mano decide la posición en el mástil y se compara c
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click("text=Elegir archivo…")]);
   await fc.setFiles(`${FIX}/mastil_sintetico.webm`);
   await page.waitForSelector("text=Preparar análisis");
-  await expect(page.getByTestId("use-video")).toBeChecked();
+  // Apagado por defecto hasta que el detector funcione con tomas reales: se activa a mano.
+  await expect(page.getByTestId("use-video")).not.toBeChecked();
+  await page.getByTestId("use-video").check();
   await page.click('button.primary:has-text("Analizar")');
   await page.waitForSelector("[data-testid=phrase-count]", { timeout: 150_000 });
   await page.waitForFunction(() => (window as any).__instanttabs?.player?.media?.readyState >= 2);
