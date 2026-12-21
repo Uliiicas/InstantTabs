@@ -193,3 +193,14 @@ def test_recalcular_frase(client, fixtures_dir):
     j = wait(client, job["id"])
     assert j["state"] == "done" and j["result"]["notes"]
     assert all(ph["start"] - 0.06 <= n["t"] <= ph["end"] + 0.06 for n in j["result"]["notes"])
+
+
+def test_health_cors_pages(client):
+    """La demo de Pages puede comprobar si el motor está abierto, pero nada más."""
+    pages = {"Origin": "https://uliiicas.github.io"}
+    r = client.get("/api/health", headers=pages)
+    assert r.headers.get("access-control-allow-origin") == "https://uliiicas.github.io"
+    r = client.get("/api/projects", headers=pages)
+    assert "access-control-allow-origin" not in r.headers
+    r = client.get("/api/health", headers={"Origin": "https://otro.example"})
+    assert "access-control-allow-origin" not in r.headers

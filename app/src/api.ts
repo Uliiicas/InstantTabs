@@ -41,7 +41,45 @@ export const DEMO = import.meta.env.VITE_DEMO === "1";
 const BASE = import.meta.env.BASE_URL;
 
 export const DEMO_MESSAGE =
-  "Esta es la demo en línea: aquí puedes practicar con los ejemplos ya analizados. Para analizar un enlace de YouTube o tus propios archivos, descarga InstantTabs y ábrelo en tu Mac con «./iniciar.sh».";
+  "Esta es la demo en línea: aquí puedes practicar con los ejemplos ya analizados. Si pegas un enlace de YouTube, lo abriremos en la app InstantTabs de tu Mac (tiene que estar abierta).";
+
+/** La app local (motor + interfaz) siempre escucha aquí; ver iniciar.sh. */
+export const LOCAL_APP = "http://127.0.0.1:8765/";
+
+/** Dirección que abre la app local con un enlace listo para importar. */
+export function localAppUrl(link: string): string {
+  return `${LOCAL_APP}?url=${encodeURIComponent(link)}`;
+}
+
+/**
+ * ¿Está abierta la app en este equipo? Solo Chrome/Edge (tras permitir el acceso a la red local)
+ * y Firefox dejan que una página https consulte http://127.0.0.1; Safari lo bloquea siempre, así
+ * que «false» significa «no lo sé», no «está cerrada».
+ */
+export async function probeLocalApp(timeoutMs = 4000): Promise<boolean> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const init: RequestInit & { targetAddressSpace?: string } = { signal: ctrl.signal, targetAddressSpace: "loopback" };
+    const r = await fetch(`${LOCAL_APP}api/health`, init);
+    return r.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** Enlace recibido desde la demo de Pages (?url=…), solo si parece un enlace web. */
+export function takeLinkFromQuery(): string | null {
+  const q = new URLSearchParams(location.search);
+  const link = q.get("url");
+  if (!link) return null;
+  q.delete("url");
+  const rest = q.toString();
+  history.replaceState(null, "", `${location.pathname}${rest ? `?${rest}` : ""}${location.hash}`);
+  return /^https?:\/\/\S+$/i.test(link.trim()) ? link.trim() : null;
+}
 
 export function mediaUrl(id: string): string {
   return DEMO ? `${BASE}demo/media/${encodeURIComponent(id)}` : `/api/media/${id}/file`;
