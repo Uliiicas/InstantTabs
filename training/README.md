@@ -159,3 +159,79 @@ Se agregó al currículo el caso «nota pulsada a la altura a la que llegó un
 bend». El modelo entrenado con eso (v5) mejora apenas en validación (F1 0,903
 vs 0,891) pero pierde la nota grave del acorde de `riff_am`; por eso el
 recomendado sigue siendo v4.
+
+## Guitarra eléctrica y distorsión (2026-12-20, modelo e3)
+
+GuitarSet es solo acústica limpia, y con una toma real en vivo con distorsión
+la app fallaba bastante. Se sumaron dos fuentes de **guitarra eléctrica real**
+con licencia CC BY 4.0 y una cadena de amplificador simulado:
+
+- **Guitar-TECHS** (Pedroza et al., 2025, zenodo 14963133): eléctrica con señal
+  directa (DI) y micrófono frente al amplificador. P1 y P2 (técnicas y escalas)
+  para entrenar/validar, separados por pieza; **P3 (fragmentos musicales) solo
+  prueba**. Sus etiquetas MIDI vienen de un conversor de pastilla y traen
+  «notas» cromáticas de 5–40 ms en slides y bends que no se tocaron: se
+  descartan las de menos de 50 ms (`realdata.GT_MIN_DUR`). Armónicos naturales
+  y artificiales se excluyen (la nota anotada no es la que suena).
+- **EGSet12** (Pedroza et al., DAFx 2024, zenodo 11406378): 12 solos reales por
+  amplificador y micrófono. **Solo prueba.**
+- `itrain/electric.py`: amplificador aleatorio sin dependencias GPL (booster,
+  1–3 etapas de saturación con sobremuestreo, tone stack, caja, chorus,
+  delay, reverberación, compresión) y **banda** (batería, bajo y colchón
+  armónico, cuyas notas no están en la referencia) para imitar lo que deja
+  pasar Demucs. Se aplica a la pastilla hexafónica sumada de GuitarSet y a la
+  DI de Guitar-TECHS. La prueba usa la familia `test` (más ganancia y ajustes
+  que el entrenamiento no ve).
+
+Niveles nuevos de `features.py`: 8 `gs_elec`, 9 `gtechs_amp`, 10 `gtechs_elec`.
+`train.py` acepta `--real-weights`, `--ch` (canales del refinador) e `--init`
+(seguir desde un refinador ya entrenado).
+
+| Modelo (umbrales calibrados en validación) | EGSet12 eléctrica real | Guitar-TECHS P3 por amplificador | Guitar-TECHS P3 con distorsión fuerte | GuitarSet 05 con distorsión | GuitarSet 05 acústica |
+|---|---|---|---|---|---|
+| App original: Basic Pitch | 0,773 | 0,678 | 0,425 | 0,558 | 0,802 |
+| gs1 (modelo actual) | 0,796 | 0,795 | 0,506 | 0,660 | 0,872 |
+| e2 (48 canales, 70 % audio real) | 0,790 | 0,806 | 0,547 | 0,787 | 0,869 |
+| **e3** (e2 + amplificadores nuevos) | **0,794** | **0,788** | **0,564** | **0,802** | **0,878** |
+| e3 con umbrales de gs1 (0,6/0,3/35 ms/0,35), **el que usa la app** | 0,780 | 0,803 | 0,554 | 0,781 | 0,876 |
+
+F1 con inicio ±50 ms y altura ±50 cents, decodificador del motor. e3 se eligió
+por validación real (F1 0,797 frente a 0,790 de e2 y 0,748 de gs1
+recalibrado), no por la prueba. Umbrales de e3: inicio 0,5, cuadro 0,3,
+35 ms, confianza 0,5. Detalle: `resultados/electrica_2026-12-20.json`.
+
+- Con distorsión el error baja de 34 % a 20 % (GuitarSet) y de 49 % a 44 %
+  (Guitar-TECHS, que tiene muchos acordes distorsionados). e3 es más preciso
+  (inventa menos notas: precisión 0,85–0,91) y pierde algunas más.
+- En eléctrica limpia queda igual que gs1 (±1 punto).
+- Toma real en vivo (Cliffs of Dover, Eric Johnson; guitarra separada con
+  Demucs; referencia automática pYIN, que es monofónica y castiga acordes),
+  medido en la Mac de Ulises el 2026-12-21: gs1 encuentra el 83 % de las notas
+  con precisión 0,61; e3 con sus umbrales 74 % / 0,71; e3 con los umbrales de
+  gs1 80 % / 0,67 (F1 ≈ 0,70 → 0,73). Como la prioridad es que salgan las notas
+  tocadas, la app usa e3 con los umbrales de gs1.
+- Se probó y **se descartó**: filtro de armónicos posterior (quitar notas a una
+  octava/12.ª/dos octavas de otra más fuerte; en validación no cambiaba nada,
+  el refinador ya los evita) y promediar gs1 con e2 (0,782 < 0,790).
+- Lo que más falla todavía: notas repetidas a la misma altura con mucho
+  sustain (se funden), acordes con distorsión fuerte y notas ligadas sin
+  ataque.
+
+Reproducir (descargas de zenodo, nada de este audio se sube):
+
+```bash
+python -m itrain.realdata gtechs descargas/gtechs datos/      # P1_*, P2_*, P3_music .zip
+python -m itrain.realdata egset descargas/egset datos/
+python -m itrain.realdata gs-pickup descargas/gs datos/        # audio_mono-pickup_mix.zip
+python -m itrain.realdata electrify datos/train/gs_pickup datos/train/gs_elec --copies 2 --seed 101
+python -m itrain.realdata electrify datos/train/gtechs_di datos/train/gtechs_elec --copies 2 --seed 102
+python -m itrain.realdata electrify datos/test/gs_pickup datos/test/gs_dist --family test --p-clean 0 --seed 901
+python -m itrain.realdata electrify datos/test/gtechs_di datos/test/gtechs_dist --family test --p-clean 0 --seed 900
+# (lo mismo para val con --copies 1; luego mover las carpetas limpias gs_pickup / gtechs_di fuera de train/val/test)
+python -m itrain.train datos/feat_train datos/feat_val --work datos/work --out modelos/e2 --arch refiner \
+    --ch 48 --steps 500 --final-steps 2000 --lr 1e-3 --real-frac 0.7 --real-weights 7:1,8:1.5,9:1,10:2
+# e3: amplificadores nuevos (--seed 201/202) y 3000 pasos más desde e2
+python -m itrain.train datos/feat_train datos/feat_val --work datos/work --out modelos/e3 --arch refiner \
+    --ch 48 --init modelos/e2/head_etapa_todos_7.pt --steps 0 --final-steps 3000 --lr 9e-4 \
+    --real-frac 0.7 --real-weights 7:1,8:1.5,9:1,10:2 --schedule mezcla
+```

@@ -2,6 +2,7 @@ instanttabs_notes.onnx
 Contiene los pesos del modelo Basic Pitch (nmp.onnx, basic-pitch 0.4.0),
 Copyright 2022 Spotify AB, licenciados bajo Apache License 2.0
 (https://www.apache.org/licenses/LICENSE-2.0).
-Modificación: se añadió un refinador residual (gs1) entrenado con audio
-sintético propio de InstantTabs y con GuitarSet (Xi et al., ISMIR 2018,
-CC BY 4.0, https://guitarset.weebly.com/) (2026). La modificación se distribuye bajo Apache-2.0.
+Modificación: se añadió un refinador residual (e3) entrenado con audio
+sintético propio de InstantTabs, con GuitarSet (Xi et al., ISMIR 2018,
+CC BY 4.0, https://guitarset.weebly.com/) y con Guitar-TECHS (Pedroza et al.,
+2025, CC BY 4.0, https://guitar-techs.github.io/) (2026). La modificación se distribuye bajo Apache-2.0.

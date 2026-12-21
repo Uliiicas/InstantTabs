@@ -1,0 +1,416 @@
+{
+ "fecha": "2026-12-20",
+ "metrica": "mir_eval, inicio ±50 ms, altura ±50 cents, decodificador del motor (notes_from_output + gate_notes)",
+ "conjuntos_prueba": {
+  "egset12": "EGSet12, 12 solos reales de eléctrica por amplificador (nunca usado para entrenar)",
+  "gtechs_amp": "Guitar-TECHS intérprete P3 (nunca visto), micrófono frente al amplificador; notas <50 ms de la referencia descartadas",
+  "gtechs_dist": "Guitar-TECHS P3 señal directa + amplificador de la familia 'test' (más ganancia, ajustes no usados al entrenar), mitad con banda",
+  "gs_dist": "GuitarSet intérprete 05, pastilla hexafónica + amplificador familia 'test', mitad con banda",
+  "guitarset": "GuitarSet intérprete 05, micrófono (acústica limpia)"
+ },
+ "umbrales": {
+  "bp_app": "0.5/0.3/58 ms/0.5",
+  "gs1": "0.6/0.3/35 ms/0.35",
+  "e2": "0.5/0.3/58 ms/0.5 (calibrado en validación real)",
+  "e3": "0.5/0.3/35 ms/0.5 (calibrado en validación real)",
+  "e3_umbrales_gs1": "0.6/0.3/35 ms/0.35 (los de la app)"
+ },
+ "validacion_real_f1": {
+  "gs1_recalibrado": 0.748,
+  "e3": 0.797,
+  "ensamble_gs1_e2": 0.782,
+  "e2": 0.79
+ },
+ "resultados": {
+  "bp_app": {
+   "egset12": {
+    "precision": 0.784,
+    "recall": 0.762,
+    "f1": 0.773,
+    "recall_notas_sueltas": 0.961,
+    "recall_notas_simultaneas": 0.656,
+    "cantidad_correcta_grupos": 0.617,
+    "cantidad_correcta_sueltas": 0.714,
+    "cantidad_correcta_simultaneas": 0.403,
+    "notas_ref": 1567,
+    "notas_est": 1523
+   },
+   "gs_dist": {
+    "precision": 0.6,
+    "recall": 0.521,
+    "f1": 0.558,
+    "recall_notas_sueltas": 0.862,
+    "recall_notas_simultaneas": 0.316,
+    "cantidad_correcta_grupos": 0.507,
+    "cantidad_correcta_sueltas": 0.718,
+    "cantidad_correcta_simultaneas": 0.079,
+    "notas_ref": 8715,
+    "notas_est": 7569
+   },
+   "gtechs_amp": {
+    "precision": 0.595,
+    "recall": 0.788,
+    "f1": 0.678,
+    "recall_notas_sueltas": 0.817,
+    "recall_notas_simultaneas": 0.73,
+    "cantidad_correcta_grupos": 0.509,
+    "cantidad_correcta_sueltas": 0.509,
+    "cantidad_correcta_simultaneas": 0.506,
+    "notas_ref": 1644,
+    "notas_est": 2177
+   },
+   "gtechs_dist": {
+    "precision": 0.423,
+    "recall": 0.428,
+    "f1": 0.425,
+    "recall_notas_sueltas": 0.476,
+    "recall_notas_simultaneas": 0.328,
+    "cantidad_correcta_grupos": 0.452,
+    "cantidad_correcta_sueltas": 0.507,
+    "cantidad_correcta_simultaneas": 0.193,
+    "notas_ref": 1644,
+    "notas_est": 1662
+   },
+   "guitarset": {
+    "precision": 0.76,
+    "recall": 0.85,
+    "f1": 0.802,
+    "recall_notas_sueltas": 0.938,
+    "recall_notas_simultaneas": 0.796,
+    "cantidad_correcta_grupos": 0.605,
+    "cantidad_correcta_sueltas": 0.737,
+    "cantidad_correcta_simultaneas": 0.338,
+    "notas_ref": 8715,
+    "notas_est": 9739
+   }
+  },
+  "gs1": {
+   "egset12": {
+    "precision": 0.88,
+    "recall": 0.728,
+    "f1": 0.796,
+    "recall_notas_sueltas": 0.949,
+    "recall_notas_simultaneas": 0.61,
+    "cantidad_correcta_grupos": 0.789,
+    "cantidad_correcta_sueltas": 0.927,
+    "cantidad_correcta_simultaneas": 0.488,
+    "notas_ref": 1567,
+    "notas_est": 1296
+   },
+   "gs_dist": {
+    "precision": 0.704,
+    "recall": 0.621,
+    "f1": 0.66,
+    "recall_notas_sueltas": 0.883,
+    "recall_notas_simultaneas": 0.463,
+    "cantidad_correcta_grupos": 0.601,
+    "cantidad_correcta_sueltas": 0.807,
+    "cantidad_correcta_simultaneas": 0.184,
+    "notas_ref": 8715,
+    "notas_est": 7685
+   },
+   "gtechs_amp": {
+    "precision": 0.794,
+    "recall": 0.796,
+    "f1": 0.795,
+    "recall_notas_sueltas": 0.836,
+    "recall_notas_simultaneas": 0.711,
+    "cantidad_correcta_grupos": 0.682,
+    "cantidad_correcta_sueltas": 0.715,
+    "cantidad_correcta_simultaneas": 0.524,
+    "notas_ref": 1644,
+    "notas_est": 1647
+   },
+   "gtechs_dist": {
+    "precision": 0.55,
+    "recall": 0.469,
+    "f1": 0.506,
+    "recall_notas_sueltas": 0.504,
+    "recall_notas_simultaneas": 0.397,
+    "cantidad_correcta_grupos": 0.501,
+    "cantidad_correcta_sueltas": 0.562,
+    "cantidad_correcta_simultaneas": 0.206,
+    "notas_ref": 1644,
+    "notas_est": 1403
+   },
+   "guitarset": {
+    "precision": 0.842,
+    "recall": 0.904,
+    "f1": 0.872,
+    "recall_notas_sueltas": 0.939,
+    "recall_notas_simultaneas": 0.883,
+    "cantidad_correcta_grupos": 0.74,
+    "cantidad_correcta_sueltas": 0.839,
+    "cantidad_correcta_simultaneas": 0.538,
+    "notas_ref": 8715,
+    "notas_est": 9359
+   }
+  },
+  "e1": {
+   "egset12": {
+    "precision": 0.919,
+    "recall": 0.683,
+    "f1": 0.784,
+    "recall_notas_sueltas": 0.873,
+    "recall_notas_simultaneas": 0.581,
+    "cantidad_correcta_grupos": 0.733,
+    "cantidad_correcta_sueltas": 0.881,
+    "cantidad_correcta_simultaneas": 0.407,
+    "notas_ref": 1567,
+    "notas_est": 1164
+   },
+   "gs_dist": {
+    "precision": 0.851,
+    "recall": 0.645,
+    "f1": 0.734,
+    "recall_notas_sueltas": 0.847,
+    "recall_notas_simultaneas": 0.523,
+    "cantidad_correcta_grupos": 0.613,
+    "cantidad_correcta_sueltas": 0.816,
+    "cantidad_correcta_simultaneas": 0.202,
+    "notas_ref": 8715,
+    "notas_est": 6603
+   },
+   "gtechs_amp": {
+    "precision": 0.906,
+    "recall": 0.718,
+    "f1": 0.801,
+    "recall_notas_sueltas": 0.751,
+    "recall_notas_simultaneas": 0.65,
+    "cantidad_correcta_grupos": 0.661,
+    "cantidad_correcta_sueltas": 0.709,
+    "cantidad_correcta_simultaneas": 0.433,
+    "notas_ref": 1644,
+    "notas_est": 1303
+   },
+   "gtechs_dist": {
+    "precision": 0.743,
+    "recall": 0.386,
+    "f1": 0.508,
+    "recall_notas_sueltas": 0.399,
+    "recall_notas_simultaneas": 0.358,
+    "cantidad_correcta_grupos": 0.388,
+    "cantidad_correcta_sueltas": 0.437,
+    "cantidad_correcta_simultaneas": 0.155,
+    "notas_ref": 1644,
+    "notas_est": 853
+   },
+   "guitarset": {
+    "precision": 0.892,
+    "recall": 0.839,
+    "f1": 0.865,
+    "recall_notas_sueltas": 0.904,
+    "recall_notas_simultaneas": 0.801,
+    "cantidad_correcta_grupos": 0.712,
+    "cantidad_correcta_sueltas": 0.842,
+    "cantidad_correcta_simultaneas": 0.447,
+    "notas_ref": 8715,
+    "notas_est": 8202
+   }
+  },
+  "e2": {
+   "egset12": {
+    "precision": 0.898,
+    "recall": 0.706,
+    "f1": 0.79,
+    "recall_notas_sueltas": 0.89,
+    "recall_notas_simultaneas": 0.608,
+    "cantidad_correcta_grupos": 0.759,
+    "cantidad_correcta_sueltas": 0.905,
+    "cantidad_correcta_simultaneas": 0.44,
+    "notas_ref": 1567,
+    "notas_est": 1232
+   },
+   "gs_dist": {
+    "precision": 0.832,
+    "recall": 0.747,
+    "f1": 0.787,
+    "recall_notas_sueltas": 0.87,
+    "recall_notas_simultaneas": 0.673,
+    "cantidad_correcta_grupos": 0.655,
+    "cantidad_correcta_sueltas": 0.825,
+    "cantidad_correcta_simultaneas": 0.311,
+    "notas_ref": 8715,
+    "notas_est": 7828
+   },
+   "gtechs_amp": {
+    "precision": 0.898,
+    "recall": 0.731,
+    "f1": 0.806,
+    "recall_notas_sueltas": 0.754,
+    "recall_notas_simultaneas": 0.683,
+    "cantidad_correcta_grupos": 0.666,
+    "cantidad_correcta_sueltas": 0.706,
+    "cantidad_correcta_simultaneas": 0.476,
+    "notas_ref": 1644,
+    "notas_est": 1338
+   },
+   "gtechs_dist": {
+    "precision": 0.726,
+    "recall": 0.439,
+    "f1": 0.547,
+    "recall_notas_sueltas": 0.464,
+    "recall_notas_simultaneas": 0.387,
+    "cantidad_correcta_grupos": 0.439,
+    "cantidad_correcta_sueltas": 0.501,
+    "cantidad_correcta_simultaneas": 0.142,
+    "notas_ref": 1644,
+    "notas_est": 994
+   },
+   "guitarset": {
+    "precision": 0.854,
+    "recall": 0.884,
+    "f1": 0.869,
+    "recall_notas_sueltas": 0.917,
+    "recall_notas_simultaneas": 0.864,
+    "cantidad_correcta_grupos": 0.716,
+    "cantidad_correcta_sueltas": 0.81,
+    "cantidad_correcta_simultaneas": 0.527,
+    "notas_ref": 8715,
+    "notas_est": 9022
+   }
+  },
+  "e3": {
+   "egset12": {
+    "precision": 0.909,
+    "recall": 0.704,
+    "f1": 0.794,
+    "recall_notas_sueltas": 0.879,
+    "recall_notas_simultaneas": 0.611,
+    "cantidad_correcta_grupos": 0.745,
+    "cantidad_correcta_sueltas": 0.883,
+    "cantidad_correcta_simultaneas": 0.444,
+    "notas_ref": 1567,
+    "notas_est": 1213
+   },
+   "gs_dist": {
+    "precision": 0.855,
+    "recall": 0.756,
+    "f1": 0.802,
+    "recall_notas_sueltas": 0.87,
+    "recall_notas_simultaneas": 0.687,
+    "cantidad_correcta_grupos": 0.665,
+    "cantidad_correcta_sueltas": 0.827,
+    "cantidad_correcta_simultaneas": 0.337,
+    "notas_ref": 8715,
+    "notas_est": 7704
+   },
+   "gtechs_amp": {
+    "precision": 0.867,
+    "recall": 0.722,
+    "f1": 0.788,
+    "recall_notas_sueltas": 0.765,
+    "recall_notas_simultaneas": 0.633,
+    "cantidad_correcta_grupos": 0.655,
+    "cantidad_correcta_sueltas": 0.707,
+    "cantidad_correcta_simultaneas": 0.403,
+    "notas_ref": 1644,
+    "notas_est": 1369
+   },
+   "gtechs_dist": {
+    "precision": 0.755,
+    "recall": 0.45,
+    "f1": 0.564,
+    "recall_notas_sueltas": 0.47,
+    "recall_notas_simultaneas": 0.41,
+    "cantidad_correcta_grupos": 0.433,
+    "cantidad_correcta_sueltas": 0.492,
+    "cantidad_correcta_simultaneas": 0.15,
+    "notas_ref": 1644,
+    "notas_est": 980
+   },
+   "guitarset": {
+    "precision": 0.867,
+    "recall": 0.889,
+    "f1": 0.878,
+    "recall_notas_sueltas": 0.921,
+    "recall_notas_simultaneas": 0.87,
+    "cantidad_correcta_grupos": 0.73,
+    "cantidad_correcta_sueltas": 0.82,
+    "cantidad_correcta_simultaneas": 0.547,
+    "notas_ref": 8715,
+    "notas_est": 8937
+   }
+  },
+  "e3_umbrales_gs1": {
+   "egset12": {
+    "precision": 0.889,
+    "recall": 0.694,
+    "f1": 0.78,
+    "recall_notas_sueltas": 0.892,
+    "recall_notas_simultaneas": 0.589,
+    "cantidad_correcta_grupos": 0.76,
+    "cantidad_correcta_sueltas": 0.899,
+    "cantidad_correcta_simultaneas": 0.456,
+    "notas_ref": 1567,
+    "notas_est": 1224
+   },
+   "gs_dist": {
+    "precision": 0.806,
+    "recall": 0.758,
+    "f1": 0.781,
+    "recall_notas_sueltas": 0.871,
+    "recall_notas_simultaneas": 0.69,
+    "cantidad_correcta_grupos": 0.665,
+    "cantidad_correcta_sueltas": 0.821,
+    "cantidad_correcta_simultaneas": 0.35,
+    "notas_ref": 8715,
+    "notas_est": 8195
+   },
+   "gtechs_amp": {
+    "precision": 0.869,
+    "recall": 0.747,
+    "f1": 0.803,
+    "recall_notas_sueltas": 0.785,
+    "recall_notas_simultaneas": 0.669,
+    "cantidad_correcta_grupos": 0.682,
+    "cantidad_correcta_sueltas": 0.736,
+    "cantidad_correcta_simultaneas": 0.425,
+    "notas_ref": 1644,
+    "notas_est": 1413
+   },
+   "gtechs_dist": {
+    "precision": 0.65,
+    "recall": 0.484,
+    "f1": 0.554,
+    "recall_notas_sueltas": 0.496,
+    "recall_notas_simultaneas": 0.458,
+    "cantidad_correcta_grupos": 0.467,
+    "cantidad_correcta_sueltas": 0.526,
+    "cantidad_correcta_simultaneas": 0.185,
+    "notas_ref": 1644,
+    "notas_est": 1224
+   },
+   "guitarset": {
+    "precision": 0.863,
+    "recall": 0.89,
+    "f1": 0.876,
+    "recall_notas_sueltas": 0.922,
+    "recall_notas_simultaneas": 0.871,
+    "cantidad_correcta_grupos": 0.735,
+    "cantidad_correcta_sueltas": 0.831,
+    "cantidad_correcta_simultaneas": 0.54,
+    "notas_ref": 8715,
+    "notas_est": 8992
+   }
+  }
+ },
+ "toma_real_cliffs_of_dover": {
+  "metodo": "guitarra separada con Demucs, referencia pYIN, inicio ±50 ms",
+  "gs1": {
+   "recall": 0.826,
+   "precision": 0.614,
+   "notas": 1967
+  },
+  "e3": {
+   "recall": 0.738,
+   "precision": 0.706,
+   "notas": 1368
+  },
+  "e3_umbrales_gs1": {
+   "recall": 0.798,
+   "precision": 0.672,
+   "notas": 1589
+  }
+ }
+}
