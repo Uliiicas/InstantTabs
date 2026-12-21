@@ -11,3 +11,7 @@ Para volver a Basic Pitch original, borra o renombra estos dos archivos. Para us
 ## Modelo de mano (modo audiovisual)
 
 `hand_landmarker.task` (7,8 MB, sha256 `fbc2a300…cde1`) es el Hand Landmarker de MediaPipe (Google, Apache-2.0). No está en el repositorio: `./iniciar.sh` lo descarga de `storage.googleapis.com/mediapipe-models/…/float16/1/` y comprueba su huella. Otra ruta: `INSTANTTABS_HAND_MODEL`. Sin él, la app funciona solo con audio y la calibración manual del mástil sigue disponible.
+
+## Modelo de mástil (modo audiovisual)
+
+`neck_seg.onnx` (28 MB, float16) segmenta en cada cuadro el diapasón, los trastes y la cejuela. Es una U-Net con codificador ResNet-18 (pesos ImageNet de torchvision, BSD-3) entrenada con el módulo `training/neck` sobre el dataset «guitar» v3 de b101 en Roboflow Universe (2.130 fotos, CC BY 4.0, https://universe.roboflow.com/b101/guitar-g65u6), con aumentos que imitan luz de escenario, video SD y planos lejanos. En validación coincide con las máscaras marcadas en un 94 % (diapasón), 79 % (trastes) y 85 % (cejuela). `engine/instanttabs/neck_learned.py` saca de esas máscaras el eje del mástil, numera los trastes con el temperamento igual y arma la cuadrícula que usa el resto del modo audiovisual. Si falta el archivo, se usa el detector anterior (OpenCV). Otra ruta: `INSTANTTABS_NECK_MODEL`.

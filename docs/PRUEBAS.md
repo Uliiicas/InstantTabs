@@ -142,3 +142,17 @@ Prueba con un video de YouTube de 6 min 12 s: solo de guitarra eléctrica con di
 - **Digitación solo con audio**: en unos pocos cuadros revisados a mano (t = 97 a 129 s), la zona del mástil elegida (trastes bajos, medios o junto al cuerpo) coincide a grandes rasgos con la mano visible. Es una revisión visual de pocos cuadros, no una medición.
 - **Ritmo en las exportaciones**: el tempo en vivo se mueve (los pulsos detectados se separan hasta 2 pulsos de una cuadrícula fija al BPM medio a los ~2 min), así que MusicXML, PDF y la cuantización ahora siguen los pulsos detectados (`analysis.beat_position`) en lugar de una cuadrícula fija. Los compases exportados ya no se corren; el error medio de cuantización a semicorcheas apenas cambia (37 → 34 ms) porque buena parte de los pasajes son tresillos y seisillos. En la pantalla de práctica las notas siempre usan su tiempo real, no el cuantizado.
 - **Mano que pisa (2026-12-20)**: en 75 cuadros del mismo video con la guitarra a la vista (uno cada 4 s, sin planos generales), MediaPipe con el cuadro completo encuentra las dos manos en 11. Si falta una, se vuelve a buscar en seis recortes ampliados ×2 (`vision.HAND_CROPS`): 42 de 75. En una revisión visual de 12 de esos cuadros, la segunda mano encontrada es la que pisa en 10; en los otros 2 es un falso positivo (hombro) o una detección parcial sobre el diapasón.
+
+## Detector de mástil aprendido (2026-12-21)
+
+Modelo `engine/models/neck_seg.onnx` (U-Net ResNet-18, dataset «guitar» v3 de b101, CC BY 4.0; ver `training/neck`). Validación: IoU 0,94 diapasón, 0,79 trastes, 0,85 cejuela. Ninguna de las tomas de abajo se usó para entrenar; los videos quedan solo en la máquina de prueba.
+
+| Toma | Notas (guitarra separada) | Con mano sobre el mástil: detector OpenCV | Con el modelo aprendido |
+|---|---|---|---|
+| Estudio, cámara fija, diapasón de palisandro (81 s) | 376 | 255 | 370 |
+| En vivo con banda, cambios de plano, diapasón de arce (6 min) | 1552 | 929, con cuadrícula equivocada en casi todos los cuadros | 150 (solo donde se ve la cejuela) |
+
+- En la toma de estudio la cuadrícula coincide a ojo con los trastes en los cuadros revisados (8, 16, 32, 56, 64 y 72 s) y la digitación pasa a la zona donde está la mano: con solo audio, el 23 % de las notas quedaba a menos de un traste y medio de la mano vista; con la vista, el modo audiovisual las lleva a los trastes 8 a 20, donde se ve tocar.
+- En la toma en vivo, sin la cejuela a la vista, la numeración de trastes se corría 2 o 3 trastes en los primeros planos con perspectiva y llevaba notas a los trastes 22 a 24, que la Strat no tiene. Ahora esas tomas no dan evidencia visual (quedan con la digitación del audio). Tampoco se cuenta como cejuela algo pegado al borde del cuadro.
+- Arreglos en `vision.py`: un mástil detectado vale como mucho 1 s (antes, tras un cambio de plano se usaba el de la toma anterior) y, con las dos manos sobre la guitarra, se elige la más cercana a la cejuela (antes a veces ganaba la mano que pulsa, proyectada más allá del traste 24).
+- Pendiente: numerar los trastes por las marcas del diapasón (puntos de los trastes 3, 5, 7, 9 y 12) para cubrir los primeros planos sin cejuela, y más aumentos de color para diapasones de arce en planos generales, donde el modelo todavía no encuentra el mástil.

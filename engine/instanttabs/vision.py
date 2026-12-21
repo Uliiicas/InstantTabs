@@ -34,6 +34,8 @@ from .errors import EngineError
 
 MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
 EDGE = 0.12      # distancia del borde del diapasón a la cuerda extrema (en unidades de plano)
+MAX_X = nm.fret_x(24.5)  # más allá del traste 24 ya es el cuerpo (mano que pulsa)
+NECK_HOLD = 1.0  # s que vale un mástil automático detectado en un cuadro clave
 TIPS = (8, 12, 16, 20)  # yemas: índice, medio, anular, meñique
 INLAYS = {3: "s", 5: "s", 7: "s", 9: "s", 12: "d", 15: "s", 17: "s", 19: "s", 21: "s"}
 
@@ -72,7 +74,10 @@ def status() -> dict:
         msg = "Faltan OpenCV o MediaPipe: instala engine/requirements-vision.txt (./iniciar.sh --vision)."
     elif mp is None:
         msg = "Falta el modelo de mano (engine/models/hand_landmarker.task): ./iniciar.sh --vision lo descarga."
-    return {"ok": ok, "detector": "MediaPipe Hand Landmarker + mástil OpenCV", "message": msg,
+    from . import neck_learned
+
+    neck = "modelo aprendido" if neck_learned.available() else "OpenCV"
+    return {"ok": ok, "detector": f"MediaPipe Hand Landmarker + mástil {neck}", "message": msg,
             "manualCalibration": True}
 
 
@@ -662,7 +667,7 @@ def tips_on_neck(landmarks, fit: NeckFit, n_strings: int):
     on = 0
     for x, y in plane:
         s = nm.y_to_string(y, x, n_strings)
-        if -0.06 <= x <= 0.8 and -0.8 <= s <= n_strings + 1.8:
+        if -0.06 <= x <= MAX_X and -0.8 <= s <= n_strings + 1.8:
             res.append([round(nm.x_to_fret(max(x, -0.05)) if x > 0 else 0.0, 3), round(float(s), 3)])
             if 0.5 <= s <= n_strings + 0.5:
                 on += 1
@@ -683,9 +688,14 @@ class VisualTrack:
     calibration: bool = False
 
     def neck_at(self, t: float) -> NeckFit | None:
+        """Mástil del cuadro clave más cercano. Uno automático solo vale hasta ``NECK_HOLD``
+        segundos: tras un cambio de plano, un mástil viejo pondría la mano en otro traste."""
         if not self.necks:
             return None
-        return min(self.necks, key=lambda f: abs(f.t - t))
+        f = min(self.necks, key=lambda f: abs(f.t - t))
+        if f.source != "manual" and abs(f.t - t) > NECK_HOLD:
+            return None
+        return f
 
     def to_json(self) -> dict:
         return {
@@ -757,20 +767,30 @@ def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n
                     manual = NeckFit(hm, 99.0, 0, True, ww, hh, "manual", start)
                     track.necks.append(manual)
             if manual is None and t >= next_neck:
-                fit = detect_neck(rgb, last_fit, n_strings)
+                from . import neck_learned
+
+                if neck_learned.available():
+                    fit = neck_learned.detect(rgb, n_strings)
+                else:
+                    fit = detect_neck(rgb, last_fit, n_strings)
                 if fit is not None:
                     fit.t = t
                     track.necks.append(fit)
                     last_fit = fit
                 next_neck = t + neck_every
+            if last_fit is not None and t - last_fit.t > NECK_HOLD:
+                last_fit = None
             fit = manual or last_fit
             hands = tracker.detect(rgb)
             if fit is not None and hands:
                 best = None
                 for lms, side, sc in hands:
                     tips, on = tips_on_neck(lms, fit, n_strings)
-                    n_on = sum(1 for x in tips if x is not None)
-                    cand = (on, n_on, HandObs(t, [lms[i] for i in TIPS], tips, on, sc, side))
+                    seen = [x[0] for x in tips if x is not None]
+                    # Con las dos manos sobre la guitarra, la que pisa es la más cercana a la
+                    # cejuela: la que pulsa queda sobre el cuerpo o los últimos trastes.
+                    near_nut = -float(np.median(seen)) if seen else -99.0
+                    cand = (on, near_nut, HandObs(t, [lms[i] for i in TIPS], tips, on, sc, side))
                     if best is None or cand[:2] > best[:2]:
                         best = cand
                 track.hands.append(best[2])
