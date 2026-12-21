@@ -569,8 +569,17 @@ class HandObs:
     handedness: str
 
 
+# Recortes (x0, y0, x1, y1 en fracción del cuadro) donde se vuelve a buscar la mano que pisa
+# cuando el detector del cuadro completo encuentra menos de dos manos. En tomas reales la mano
+# que pisa rodea el mástil y el detector de palmas de MediaPipe la pierde a menudo; ampliada
+# ×2 en un recorte la encuentra mucho más (Cliffs of Dover en vivo: la segunda mano pasa de
+# 11 a 42 de 75 cuadros, ver docs/PRUEBAS.md).
+HAND_CROPS = ((0.35, 0.0, 1.0, 1.0), (0.45, 0.0, 1.0, 0.75), (0.3, 0.15, 0.85, 0.85), (0.5, 0.2, 1.0, 0.9),
+              (0.0, 0.0, 0.65, 1.0), (0.2, 0.3, 0.8, 1.0))
+
+
 class HandTracker:
-    def __init__(self, fps: float):
+    def __init__(self, fps: float, crops: bool = True):
         os.environ.setdefault("GLOG_minloglevel", "2")  # MediaPipe es muy verboso en la consola
         import mediapipe as mp
         from mediapipe.tasks.python import BaseOptions, vision as mpv
@@ -588,23 +597,58 @@ class HandTracker:
             min_tracking_confidence=0.4,
         )
         self._lm = mpv.HandLandmarker.create_from_options(opts)
+        self._crop_lm = None
+        if crops:
+            self._crop_lm = mpv.HandLandmarker.create_from_options(mpv.HandLandmarkerOptions(
+                base_options=BaseOptions(model_asset_path=str(path)),
+                running_mode=mpv.RunningMode.IMAGE,
+                num_hands=2,
+                min_hand_detection_confidence=0.2,
+                min_hand_presence_confidence=0.2,
+            ))
         self._k = 0
         self._dt = 1000.0 / fps
 
     def close(self):
-        try:
-            self._lm.close()
-        except Exception:  # noqa: BLE001
-            pass
+        for lm in (self._lm, self._crop_lm):
+            try:
+                if lm is not None:
+                    lm.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+    @staticmethod
+    def _pack(res, x0=0.0, y0=0.0, sx=1.0, sy=1.0):
+        out = []
+        for lms, hd in zip(res.hand_landmarks, res.handedness):
+            out.append(([[x0 + lms[i].x * sx, y0 + lms[i].y * sy] for i in range(21)],
+                        hd[0].category_name, float(hd[0].score)))
+        return out
+
+    def _from_crops(self, rgb: np.ndarray, have: list) -> list:
+        import cv2
+
+        h, w = rgb.shape[:2]
+        found = list(have)
+        for fx0, fy0, fx1, fy1 in HAND_CROPS:
+            if len(found) >= 2:
+                break
+            x0, y0, x1, y1 = int(fx0 * w), int(fy0 * h), int(fx1 * w), int(fy1 * h)
+            crop = cv2.resize(rgb[y0:y1, x0:x1], None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+            img = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=np.ascontiguousarray(crop))
+            for lms, side, sc in self._pack(self._crop_lm.detect(img), fx0, fy0, fx1 - fx0, fy1 - fy0):
+                c = np.mean(lms, axis=0)
+                if all(np.hypot(*(c - np.mean(o[0], axis=0))) > 0.07 for o in found):
+                    found.append((lms, side, sc))
+        return found
 
     def detect(self, rgb: np.ndarray):
         img = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
         ts = int(self._k * self._dt)
         self._k += 1
-        res = self._lm.detect_for_video(img, ts)
-        out = []
-        for lms, hd in zip(res.hand_landmarks, res.handedness):
-            out.append(([[lms[i].x, lms[i].y] for i in range(21)], hd[0].category_name, float(hd[0].score)))
+        out = self._pack(self._lm.detect_for_video(img, ts))
+        if self._crop_lm is not None and len(out) < 2:
+            out = self._from_crops(rgb, out)
         return out
 
 
