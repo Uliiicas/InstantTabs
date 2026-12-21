@@ -193,6 +193,7 @@ Niveles nuevos de `features.py`: 8 `gs_elec`, 9 `gtechs_amp`, 10 `gtechs_elec`.
 | gs1 (modelo actual) | 0,796 | 0,795 | 0,506 | 0,660 | 0,872 |
 | e2 (48 canales, 70 % audio real) | 0,790 | 0,806 | 0,547 | 0,787 | 0,869 |
 | **e3** (e2 + amplificadores nuevos) | **0,794** | **0,788** | **0,564** | **0,802** | **0,878** |
+| e3 con umbrales de gs1 (0,6/0,3/35 ms/0,35), **el que usa la app** | 0,780 | 0,803 | 0,554 | 0,781 | 0,876 |
 
 F1 con inicio ±50 ms y altura ±50 cents, decodificador del motor. e3 se eligió
 por validación real (F1 0,797 frente a 0,790 de e2 y 0,748 de gs1
@@ -203,6 +204,12 @@ recalibrado), no por la prueba. Umbrales de e3: inicio 0,5, cuadro 0,3,
   (Guitar-TECHS, que tiene muchos acordes distorsionados). e3 es más preciso
   (inventa menos notas: precisión 0,85–0,91) y pierde algunas más.
 - En eléctrica limpia queda igual que gs1 (±1 punto).
+- Toma real en vivo (Cliffs of Dover, Eric Johnson; guitarra separada con
+  Demucs; referencia automática pYIN, que es monofónica y castiga acordes),
+  medido en la Mac de Ulises el 2026-12-21: gs1 encuentra el 83 % de las notas
+  con precisión 0,61; e3 con sus umbrales 74 % / 0,71; e3 con los umbrales de
+  gs1 80 % / 0,67 (F1 ≈ 0,70 → 0,73). Como la prioridad es que salgan las notas
+  tocadas, la app usa e3 con los umbrales de gs1.
 - Se probó y **se descartó**: filtro de armónicos posterior (quitar notas a una
   octava/12.ª/dos octavas de otra más fuerte; en validación no cambiaba nada,
   el refinador ya los evita) y promediar gs1 con e2 (0,782 < 0,790).

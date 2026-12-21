@@ -1,11 +1,11 @@
 {
  "model": "instanttabs_notes.onnx",
- "base": "Basic Pitch 0.4.0 nmp.onnx + refinador residual gs1",
+ "base": "Basic Pitch 0.4.0 nmp.onnx + refinador residual e3 (48 canales)",
  "interface": "igual a nmp.onnx (entrada serving_default_input_2:0, salidas StatefulPartitionedCall:0/1/2)",
  "onsetThreshold": 0.6,
  "frameThreshold": 0.3,
  "minNoteMs": 35,
  "gateMinConfidence": 0.35,
- "trainedOn": "audio sintético propio (niveles 0-6) + GuitarSet intérpretes 00-03 (Xi et al. 2018, CC BY 4.0)",
- "date": "2026-12-20"
+ "trainedOn": "audio sintético propio + GuitarSet 00-03 (Xi et al. 2018, CC BY 4.0) limpio y por amplificador simulado + Guitar-TECHS P1/P2 (Pedroza et al. 2025, CC BY 4.0)",
+ "date": "2026-12-21"
 }

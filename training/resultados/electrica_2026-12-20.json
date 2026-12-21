@@ -12,7 +12,8 @@
   "bp_app": "0.5/0.3/58 ms/0.5",
   "gs1": "0.6/0.3/35 ms/0.35",
   "e2": "0.5/0.3/58 ms/0.5 (calibrado en validación real)",
-  "e3": "0.5/0.3/35 ms/0.5 (calibrado en validación real)"
+  "e3": "0.5/0.3/35 ms/0.5 (calibrado en validación real)",
+  "e3_umbrales_gs1": "0.6/0.3/35 ms/0.35 (los de la app)"
  },
  "validacion_real_f1": {
   "gs1_recalibrado": 0.748,
@@ -330,6 +331,86 @@
     "notas_ref": 8715,
     "notas_est": 8937
    }
+  },
+  "e3_umbrales_gs1": {
+   "egset12": {
+    "precision": 0.889,
+    "recall": 0.694,
+    "f1": 0.78,
+    "recall_notas_sueltas": 0.892,
+    "recall_notas_simultaneas": 0.589,
+    "cantidad_correcta_grupos": 0.76,
+    "cantidad_correcta_sueltas": 0.899,
+    "cantidad_correcta_simultaneas": 0.456,
+    "notas_ref": 1567,
+    "notas_est": 1224
+   },
+   "gs_dist": {
+    "precision": 0.806,
+    "recall": 0.758,
+    "f1": 0.781,
+    "recall_notas_sueltas": 0.871,
+    "recall_notas_simultaneas": 0.69,
+    "cantidad_correcta_grupos": 0.665,
+    "cantidad_correcta_sueltas": 0.821,
+    "cantidad_correcta_simultaneas": 0.35,
+    "notas_ref": 8715,
+    "notas_est": 8195
+   },
+   "gtechs_amp": {
+    "precision": 0.869,
+    "recall": 0.747,
+    "f1": 0.803,
+    "recall_notas_sueltas": 0.785,
+    "recall_notas_simultaneas": 0.669,
+    "cantidad_correcta_grupos": 0.682,
+    "cantidad_correcta_sueltas": 0.736,
+    "cantidad_correcta_simultaneas": 0.425,
+    "notas_ref": 1644,
+    "notas_est": 1413
+   },
+   "gtechs_dist": {
+    "precision": 0.65,
+    "recall": 0.484,
+    "f1": 0.554,
+    "recall_notas_sueltas": 0.496,
+    "recall_notas_simultaneas": 0.458,
+    "cantidad_correcta_grupos": 0.467,
+    "cantidad_correcta_sueltas": 0.526,
+    "cantidad_correcta_simultaneas": 0.185,
+    "notas_ref": 1644,
+    "notas_est": 1224
+   },
+   "guitarset": {
+    "precision": 0.863,
+    "recall": 0.89,
+    "f1": 0.876,
+    "recall_notas_sueltas": 0.922,
+    "recall_notas_simultaneas": 0.871,
+    "cantidad_correcta_grupos": 0.735,
+    "cantidad_correcta_sueltas": 0.831,
+    "cantidad_correcta_simultaneas": 0.54,
+    "notas_ref": 8715,
+    "notas_est": 8992
+   }
+  }
+ },
+ "toma_real_cliffs_of_dover": {
+  "metodo": "guitarra separada con Demucs, referencia pYIN, inicio ±50 ms",
+  "gs1": {
+   "recall": 0.826,
+   "precision": 0.614,
+   "notas": 1967
+  },
+  "e3": {
+   "recall": 0.738,
+   "precision": 0.706,
+   "notas": 1368
+  },
+  "e3_umbrales_gs1": {
+   "recall": 0.798,
+   "precision": 0.672,
+   "notas": 1589
   }
  }
 }
