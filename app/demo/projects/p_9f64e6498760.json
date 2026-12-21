@@ -1,10 +1,10 @@
 {
  "schemaVersion": 1,
  "engineVersion": "0.1.0",
- "id": "p_6aaaec7a720b",
+ "id": "p_9f64e6498760",
  "title": "Riff en La menor (video de ejemplo)",
- "createdAt": "2026-12-20T15:00:54",
- "updatedAt": "2026-12-20T15:00:54",
+ "createdAt": "2026-12-20T15:30:10",
+ "updatedAt": "2026-12-20T15:30:10",
  "media": {
   "id": "riff_am_video.mp4",
   "fileName": "riff_am_video.mp4",
@@ -81,7 +81,7 @@
    "id": "v_audio_e690054d",
    "label": "Audio",
    "source": "audio",
-   "createdAt": "2026-12-20T15:00:54",
+   "createdAt": "2026-12-20T15:30:10",
    "engine": {
     "version": "0.1.0",
     "model": {
@@ -98,7 +98,7 @@
       "gateMinConfidence": 0.35
      }
     },
-    "seconds": 3.07
+    "seconds": 12.28
    },
    "params": {
     "mode": "solo",

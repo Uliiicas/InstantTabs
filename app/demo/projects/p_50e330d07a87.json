@@ -1,10 +1,10 @@
 {
  "schemaVersion": 1,
  "engineVersion": "0.1.0",
- "id": "p_ad318770975a",
+ "id": "p_50e330d07a87",
  "title": "Frase en Mi menor, cuerdas graves (audio)",
- "createdAt": "2026-12-20T15:00:54",
- "updatedAt": "2026-12-20T15:00:54",
+ "createdAt": "2026-12-20T15:30:11",
+ "updatedAt": "2026-12-20T15:30:11",
  "media": {
   "id": "frase_em_graves.wav",
   "fileName": "frase_em_graves.wav",
@@ -72,7 +72,7 @@
    "id": "v_audio_8207f489",
    "label": "Audio",
    "source": "audio",
-   "createdAt": "2026-12-20T15:00:54",
+   "createdAt": "2026-12-20T15:30:11",
    "engine": {
     "version": "0.1.0",
     "model": {
@@ -89,7 +89,7 @@
       "gateMinConfidence": 0.35
      }
     },
-    "seconds": 0.3
+    "seconds": 0.31
    },
    "params": {
     "mode": "solo",

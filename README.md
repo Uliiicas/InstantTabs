@@ -37,16 +37,17 @@ Después de la primera vez no hace falta usar la Terminal:
 
 La actualización automática solo avanza (`git pull --ff-only`) y no toca nada si tienes cambios locales. Si cambiaron las dependencias o la interfaz, las reinstala o recompila sola. Para desactivarla: `INSTANTTABS_SIN_ACTUALIZAR=1`.
 
-`./iniciar.sh --reinstalar` rehace el entorno. `./scripts/instalar_separador.sh` añade el separador de guitarra opcional (Demucs, unos 800 MB con PyTorch).
+`./iniciar.sh --reinstalar` rehace el entorno. El arranque también instala el modo audiovisual (MediaPipe + OpenCV, unos 120 MB, y el modelo de mano de 7,8 MB). Si no hay red o falla, la app funciona solo con audio; `./iniciar.sh --vision` lo reintenta y `INSTANTTABS_SIN_VISION=1` lo omite. `./scripts/instalar_separador.sh` añade el separador de guitarra opcional (Demucs, unos 800 MB con PyTorch).
 
 ## Cómo probar tu primer solo
 
 1. Abre la app y pega el enlace de YouTube del solo. Pulsa **Importar enlace**. Si el enlace solo permite reproducción (privado, con cuenta, protegido), la app te lo dice y te deja importar el archivo.
-2. En **Preparar análisis** recorta el fragmento del solo («Usar posición» marca el inicio y el fin mientras lo escuchas). Elige **Guitarra sola** o **Con banda** y revisa la afinación (por defecto E2 A2 D3 G3 B3 E4, 24 trastes) y la cejilla. Pulsa **Analizar**: ves el progreso real y puedes cancelar.
+2. Si es un video donde se ve bien el mástil, puedes marcar **Mirar el video para saber dónde pisa la mano** (viene desmarcada: todavía es experimental con tomas reales). En **Preparar análisis** recorta el fragmento del solo («Usar posición» marca el inicio y el fin mientras lo escuchas). Elige **Guitarra sola** o **Con banda** y revisa la afinación (por defecto E2 A2 D3 G3 B3 E4, 24 trastes) y la cejilla. Pulsa **Analizar**: ves el progreso real y puedes cancelar.
 3. En la pantalla de práctica, el video está a la izquierda y la frase actual a la derecha («Frase 3 de 15», título, tonalidad y escala probables, técnicas y una indicación). Debajo está el mástil. Mientras suena la frase, el mástil va mostrando la escala estimada con las notas ya tocadas, solo alrededor de la mano.
 4. Pulsa **Repetir frase** (o `L`), baja la velocidad a 0,5× y activa el metrónomo con cuenta previa. Cambia a **Síntesis de la tab** (`3`) para oír lo transcrito y compararlo con el original (`1`).
-5. Si una nota está mal, púlsala y corrige traste, cuerda, altura, tiempo o técnica. Todo se guarda solo y se puede deshacer (`⌘Z`).
-6. Exporta el PDF, MIDI, MusicXML (con cuerda y traste) o un video de práctica 1080p.
+5. Con video, el panel **Modo audiovisual** dice en cuántas notas se vio la mano y cuántas digitaciones cambian respecto a la versión solo de audio. La cuadrícula verde y los círculos rosas sobre el video muestran el mástil y las yemas detectadas: si la cuadrícula no cae sobre los trastes, pulsa **Calibrar mástil a mano (4 puntos)** y luego **Volver a analizar el video**. En **Versiones** puedes comparar con la versión de audio (las digitaciones distintas se marcan en ámbar) y elegir la activa.
+6. Si una nota está mal, púlsala y corrige traste, cuerda, altura, tiempo o técnica. Todo se guarda solo y se puede deshacer (`⌘Z`).
+7. Exporta el PDF, MIDI, MusicXML (con cuerda y traste) o un video de práctica 1080p.
 
 Para probar sin enlace, usa las muestras originales de `samples/` (por ejemplo `samples/riff_am_video.mp4`).
 
@@ -77,8 +78,9 @@ Para probar sin enlace, usa las muestras originales de `samples/` (por ejemplo `
 | Exportar JSON, PDF, MIDI, MusicXML | Verificada | Archivos generados y releídos |
 | Video de práctica 1920×1080, 30 fps, con audio | Verificada | ffprobe sobre la salida |
 | Zurdos, pantallas pequeñas, atajos de teclado | Verificada | Playwright |
-| Modo audiovisual: calibración manual del mástil y cuadrícula proyectada | Implementada sin verificar | Sin prueba de navegador |
-| Modo audiovisual: detección del mástil y seguimiento de la mano | **Pendiente** | Sin evidencia visual no se crea una «versión audiovisual» |
+| Modo audiovisual: detección del mástil, seguimiento de la mano y digitación combinada | Verificada con video sintético | `engine/tests/test_vision.py` y prueba de navegador: mástil dibujado con una mano real fotografiada; 21 de 21 notas visibles en su sitio (solo audio: 5 de 21), también en espejo y sin cejuela visible. Con una toma real («Cliffs of Dover») falló la detección: desactivado por defecto, se activa a mano |
+| Modo audiovisual: vuelta al audio con la mano oculta, versiones comparables, recalcular frase | Verificada con video sintético | Aviso «Mano no visible entre … s», notas marcadas `audio`, digitaciones del usuario respetadas |
+| Modo audiovisual: calibración manual (4 puntos) y video en espejo | Verificada en motor y geometría; clic de calibración sin prueba de navegador | Misma geometría en motor e interfaz (`neck_model.py`, `lib/neck.ts`); prueba con la homografía real |
 | Abrir con doble clic (`InstantTabs.command`, `InstantTabs.app` creada con `scripts/crear_app_macos.sh`) | Implementada sin verificar en Mac | La lógica de actualización se probó en Linux con un repo de prueba; la .app abre Terminal y no es un paquete firmado autónomo |
 
 ## Modelos y licencias
@@ -90,6 +92,8 @@ Para probar sin enlace, usa las muestras originales de `samples/` (por ejemplo `
 | onnxruntime (CPU) | MIT | unos 15 MB |
 | Demucs `htdemucs_6s` (opcional) | MIT | unos 80 MB de pesos más PyTorch |
 | yt-dlp | Unlicense | 3 MB |
+| MediaPipe Hand Landmarker (`hand_landmarker.task`, se descarga al instalar) | Apache-2.0 | 7,8 MB |
+| MediaPipe + OpenCV contrib (modo audiovisual) | Apache-2.0 | unos 120 MB |
 | FFmpeg (del sistema) | LGPL/GPL | — |
 
 El código de InstantTabs se publica bajo licencia MIT (`LICENSE`). Si quieres usar Basic Pitch original, borra o renombra `engine/models/instanttabs_notes.onnx` y su `.json`. La marca, el icono y las muestras son originales.
@@ -108,4 +112,5 @@ Documentación: [`docs/DECISIONES.md`](docs/DECISIONES.md) (decisiones y registr
 - La transcripción se ha medido con audio sintético. En grabaciones reales con distorsión, reverberación o banda, la precisión bajará; todavía no hay una toma real autorizada evaluada.
 - El ataque de un slide se detecta cuando la nota llega a su altura, unos 50 ms tarde.
 - El vibrato poco profundo en las cuerdas graves puede no detectarse.
-- La cuerda se infiere solo del audio: con varias digitaciones posibles se elige la más cómoda y se ofrecen las demás.
+- Sin video, la cuerda se infiere solo del audio: con varias digitaciones posibles se elige la más cómoda y se ofrecen las demás.
+- Modo audiovisual: la detección automática del mástil busca trastes rectos y cuerdas largas, y supone que la 6.ª cuerda queda arriba en la imagen (guitarrista de frente). Con el mástil muy de perfil, poca luz, movimiento rápido o el mástil cortado, puede fallar: entonces conviene calibrar a mano (vale si la cámara está fija). La mano se ve en 2D, así que la cuerda exacta es menos segura que la zona de trastes. Solo se ha medido con video sintético; falta una toma real.

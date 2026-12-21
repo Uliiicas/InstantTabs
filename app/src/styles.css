@@ -88,8 +88,10 @@ kbd { background: #1a2540; border: 1px solid var(--line); border-bottom-width: 2
 .ws-top h1 { font-size: 18px; }
 .ws-video { grid-area: video; position: relative; background: #000; border-radius: var(--radius); overflow: hidden; min-height: 220px; display: flex; align-items: center; justify-content: center; }
 .ws-video video { width: 100%; max-height: 56vh; display: block; }
+.ws-video .ws-frame { position: relative; max-width: 100%; line-height: 0; }
+.ws-video .ws-frame video { width: 100%; height: auto; max-height: none; }
 .ws-video .audio-only { color: var(--muted); padding: 40px; text-align: center; }
-.ws-video .overlay { position: absolute; inset: 0; pointer-events: none; }
+.ws-video .overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .ws-video .overlay.calibrating { pointer-events: auto; cursor: crosshair; }
 .ws-phrase { grid-area: phrase; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .phrase-head { display: flex; flex-direction: column; gap: 6px; }

@@ -188,3 +188,41 @@ test("el mástil revela la escala estimada a medida que avanza la frase, solo ce
   expect(frets).toBeLessThan(30); // no todo el diapasón (serían >60 casillas)
   results.escalaProgresiva = { casillasMarcadas: frets };
 });
+
+test("modo audiovisual: la mano decide la posición en el mástil y se compara con la versión de audio", async ({ page }) => {
+  const errors = watchConsole(page);
+  const health = await (await page.request.get("/api/health")).json();
+  test.skip(!health.checks.vision?.ok, "visión no instalada");
+  await page.goto("/");
+  const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click("text=Elegir archivo…")]);
+  await fc.setFiles(`${FIX}/mastil_sintetico.webm`);
+  await page.waitForSelector("text=Preparar análisis");
+  // Apagado por defecto hasta que el detector funcione con tomas reales: se activa a mano.
+  await expect(page.getByTestId("use-video")).not.toBeChecked();
+  await page.getByTestId("use-video").check();
+  await page.click('button.primary:has-text("Analizar")');
+  await page.waitForSelector("[data-testid=phrase-count]", { timeout: 150_000 });
+  await page.waitForFunction(() => (window as any).__instanttabs?.player?.media?.readyState >= 2);
+  const project = await page.evaluate(() => (window as any).__instanttabs.project());
+  const active = project.versions[project.activeVersion];
+  expect(active.source).toBe("audiovisual");
+  const audio: any = Object.values(project.versions).find((v: any) => v.source === "audio");
+  expect(audio).toBeTruthy();
+  // Verdad: la frase 1 se toca en la posición 12 (Do5 en la 2.ª cuerda, traste 13)
+  const first = active.notes[0];
+  expect([first.string, first.fret]).toEqual([2, 13]);
+  expect(first.provenance).toBe("audiovisual");
+  await expect(page.getByTestId("av-summary")).toContainText("Mano visible en");
+  await expect(page.getByTestId("av-summary")).toContainText("Mano no visible");
+  // Cuadrícula del mástil y yemas sobre el video
+  await page.evaluate(() => (window as any).__instanttabs.player.seek(1.25));
+  await page.waitForTimeout(200);
+  await expect(page.getByTestId("neck-grid")).toBeVisible();
+  expect(await page.locator('[data-testid=hand-tips] circle[visibility="visible"]').count()).toBeGreaterThan(0);
+  // Comparar con la versión de audio resalta digitaciones distintas
+  await page.getByTestId("versions").locator("select").nth(1).selectOption(audio.id);
+  await expect(page.getByTestId("versions")).toContainText("digitación distinta");
+  await page.screenshot({ path: "e2e/.results/audiovisual.png" });
+  results.audiovisual = { resumen: active.visualSummary };
+  expect(errors).toEqual([]);
+});

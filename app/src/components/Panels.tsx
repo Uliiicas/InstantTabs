@@ -138,6 +138,17 @@ export function Inspector({
               />
             </div>
           </div>
+          {note.string != null && (
+            <div className="small muted" data-testid="fingering-source">
+              {note.provenance === "user"
+                ? "Digitación elegida por ti."
+                : note.provenance === "audiovisual"
+                  ? `Digitación según el video: mano vista sobre el mástil (confianza ${Math.round(note.fingeringConfidence * 100)} %).`
+                  : note.visual && note.visual.status !== "seen"
+                    ? `Mano no visible en esta nota: digitación solo por audio (confianza ${Math.round(note.fingeringConfidence * 100)} %).`
+                    : `Digitación estimada solo por el audio (confianza ${Math.round(note.fingeringConfidence * 100)} %).`}
+            </div>
+          )}
           {note.outOfRange && <div className="warn small">Nota fuera del rango con esta afinación y cejilla.</div>}
           {!note.outOfRange && note.string == null && (
             <div className="warn small">Sin cuerda asignada: otra nota simultánea ocupa sus cuerdas posibles. Elige una cuerda o elimínala.</div>
@@ -347,7 +358,9 @@ export function VersionsPanel({
         )}
       </div>
       <div className="muted small">
-        Versión audiovisual: se guardará como versión separada cuando haya evidencia visual. Mientras tanto la digitación procede solo del audio.
+        {versions.some((v) => v.source === "audiovisual")
+          ? "La versión «Audiovisual» usa el video para elegir cuerda y traste; la de «Audio» conserva la estimación solo por sonido. Compáralas para ver las digitaciones distintas."
+          : "Sin versión audiovisual: la digitación procede solo del audio. Créala en «Modo audiovisual» si el proyecto tiene video."}
       </div>
     </div>
   );

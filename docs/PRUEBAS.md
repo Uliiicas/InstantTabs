@@ -109,6 +109,23 @@ Un agente independiente intentó romper el flujo con más de 40 archivos y entra
 - `detail` muestra rutas temporales locales.
 - Un tono puro da confianza de tempo 1,0.
 
+## Modo audiovisual (2026-12-20)
+
+Material: `python -m instanttabs.vision_fixtures DIR [--espejo] [--escena=inclinado]` genera un video de 12,6 s (1280×720, 30 fps) con un mástil dibujado en perspectiva y una mano real fotografiada cuya yema del índice cae en la casilla de cada nota; la verdad (cuerda, traste, mano visible, homografía) queda en `.ref.json`. La frase se toca en las posiciones 12, 7 y 5, donde el audio solo prefiere posiciones bajas; 5 de las 26 notas se tocan con la mano fuera de cuadro. Copia en `samples/mastil_sintetico.mp4`.
+
+| Medida | Frontal | Espejo | Inclinado, sin cejuela |
+|---|---|---|---|
+| Error del mástil detectado (casillas 2–15, cuerdas 1–6) | < 0,05 traste, < 0,2 cuerda | igual | < 0,05 traste, < 0,2 cuerda |
+| Notas con altura y tiempo correctos (50 ms) | 26/26 | 26/26 | 26/26 |
+| Digitación correcta, mano visible, solo audio | 5/21 | 5/21 | 5/21 |
+| Digitación correcta, mano visible, audiovisual | **21/21** | **21/21** | **21/21** |
+| Notas con mano oculta marcadas como audio + aviso | 5/5 | 5/5 | 5/5 |
+
+Tiempo en la nube (CPU, 4 núcleos): unos 10 s de visión para 12,6 s de video a 15 cuadros/s. También se probó: calibración manual con la homografía real (≥ 90 % correcto), digitación fijada por el usuario respetada, sin mano ni mástil no se inventa evidencia, API (`/api/jobs` con `audiovisual`, `/vision`, `/reanalyze`), medio sin video rechazado con `no_video`. Navegador (Playwright): la casilla «Mirar el video» viene marcada, el proyecto nace con dos versiones, la primera nota queda en 2.ª cuerda traste 13, la cuadrícula y las yemas se dibujan sobre el video (captura `app/e2e/.results/audiovisual.png`) y la comparación con la versión de audio marca las digitaciones distintas.
+
+**Sin medir:** video real. Es lo siguiente: una toma de Ulises analizada en su Mac, sin subirla a ningún sitio.
+
+**Primera toma real (2026-12-20, en el Mac de Ulises, sin subirla):** con un video de «Cliffs of Dover» el detector ubicó mal el mástil y siguió la mano equivocada. Por eso la casilla «Mirar el video» queda desmarcada por defecto; se puede activar a mano o calibrar el mástil con 4 puntos.
 ## Grabación real en vivo con banda (2026-12-20)
 
 Prueba con un video de YouTube de 6 min 12 s: solo de guitarra eléctrica con distorsión, en vivo, con bajo y batería. El video, el audio y la tablatura resultante no se suben al repositorio. No hay tablatura de referencia, así que la altura se mide contra una referencia automática: f0 monofónica (pYIN) sobre la guitarra separada, solo en los cuadros donde pYIN está seguro (20 % de los cuadros). «Acierto» = fracción de esos cuadros con una nota transcrita a menos de 0,6 semitonos; «precisión» = fracción de las notas que suenan en esos cuadros que coinciden.
@@ -124,3 +141,4 @@ Prueba con un video de YouTube de 6 min 12 s: solo de guitarra eléctrica con di
 - **Modo visual (PR 5, sin fusionar)**: probado sobre 40 s de este video. La rejilla del mástil cae sobre el cuerpo o con la orientación equivocada en casi todos los cuadros revisados y la mano seguida suele ser la que pulsa las cuerdas, no la que pisa los trastes. Con tomas reales empeoraría la digitación: hace falta un detector entrenado con tomas reales.
 - **Digitación solo con audio**: en unos pocos cuadros revisados a mano (t = 97 a 129 s), la zona del mástil elegida (trastes bajos, medios o junto al cuerpo) coincide a grandes rasgos con la mano visible. Es una revisión visual de pocos cuadros, no una medición.
 - **Ritmo en las exportaciones**: el tempo en vivo se mueve (los pulsos detectados se separan hasta 2 pulsos de una cuadrícula fija al BPM medio a los ~2 min), así que MusicXML, PDF y la cuantización ahora siguen los pulsos detectados (`analysis.beat_position`) en lugar de una cuadrícula fija. Los compases exportados ya no se corren; el error medio de cuantización a semicorcheas apenas cambia (37 → 34 ms) porque buena parte de los pasajes son tresillos y seisillos. En la pantalla de práctica las notas siempre usan su tiempo real, no el cuantizado.
+- **Mano que pisa (2026-12-20)**: en 75 cuadros del mismo video con la guitarra a la vista (uno cada 4 s, sin planos generales), MediaPipe con el cuadro completo encuentra las dos manos en 11. Si falta una, se vuelve a buscar en seis recortes ampliados ×2 (`vision.HAND_CROPS`): 42 de 75. En una revisión visual de 12 de esos cuadros, la segunda mano encontrada es la que pisa en 10; en los otros 2 es un falso positivo (hombro) o una detección parcial sobre el diapasón.

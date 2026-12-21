@@ -23,8 +23,10 @@ from fastapi.testclient import TestClient  # noqa: E402
 from instanttabs.server import app  # noqa: E402
 
 DEMOS = [
-    ("riff_am_video.mp4", "Riff en La menor (video de ejemplo)"),
-    ("frase_em_graves.wav", "Frase en Mi menor, cuerdas graves (audio)"),
+    ("riff_am_video.mp4", "Riff en La menor (video de ejemplo)", False),
+    ("frase_em_graves.wav", "Frase en Mi menor, cuerdas graves (audio)", False),
+    # Modo audiovisual: mástil sintético con una mano real; versión de audio + versión audiovisual.
+    ("mastil_sintetico.mp4", "Posición en el mástil por video (audiovisual)", True),
 ]
 
 
@@ -35,10 +37,11 @@ def main() -> int:
     (out / "projects").mkdir(parents=True)
     c = TestClient(app)
     index = []
-    for file, title in DEMOS:
+    for file, title, audiovisual in DEMOS:
         with open(ROOT / "samples" / file, "rb") as f:
             m = c.post("/api/media", files={"file": (file, f)}).raise_for_status().json()
-        job = c.post("/api/jobs", json={"mediaId": m["id"], "params": {}, "title": title}).raise_for_status().json()
+        job = c.post("/api/jobs", json={"mediaId": m["id"], "params": {}, "title": title,
+                                                "audiovisual": audiovisual}).raise_for_status().json()
         while job["state"] not in ("done", "error", "cancelled"):
             time.sleep(0.2)
             job = c.get(f"/api/jobs/{job['id']}").json()
