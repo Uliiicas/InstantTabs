@@ -8,9 +8,12 @@
 #
 # Uso (desde la raíz del repo):   bash training/entrenar_mac.sh
 # Variables: DATOS, MODELOS, PASOS (20000), LOTE (32), COPIAS (1), SINT (120 clips sintéticos por nivel),
-#            HOP (2.0 s entre ventanas). Espacio en el pico: ≈28 GB con COPIAS=1, ≈37 GB con COPIAS=2,
-#            y el script exige además 10 GB libres de margen. Los .zip y el audio de entrenamiento se borran
-#            en cuanto dejan de hacer falta.
+#            HOP (2.0 s entre ventanas), VENV (.venv), SIN_DESCARGA=1 (no bajar nada: usar lo que ya está),
+#            SIN_PIP=1 (no instalar paquetes).
+# Espacio que ocupa $DATOS en el pico: ≈22 GB con COPIAS=1 (≈9 GB más por cada copia extra). El chequeo
+# descuenta lo que ya está en $DATOS y exige 10 GB libres de margen. Los .zip se borran al convertirlos y el
+# audio de entrenamiento de cada nivel apenas se extraen sus rasgos. Si se corta, se vuelve a correr igual:
+# saltea lo que ya terminó.
 set -euo pipefail
 cd "$(dirname "$0")"
 DATOS=${DATOS:-$HOME/InstantTabs-datos}
@@ -23,33 +26,36 @@ HOP=${HOP:-2.0}
 DL=$DATOS/descargas
 mkdir -p "$DL" "$MODELOS"
 
-pico=$((28 + 9 * (COPIAS - 1)))
-ya=$(du -sg "$DATOS" 2>/dev/null | awk '{print $1}')
-libre=$(df -g "$DATOS" | awk 'NR==2{print $4}')
+VENV=${VENV:-.venv}
+pico=$((22 + 9 * (COPIAS - 1)))
+ya=$(du -sk "$DATOS" 2>/dev/null | awk '{printf "%d", $1/1048576}')
+libre=$(df -k "$DATOS" | awk 'NR==2{printf "%d", $4/1048576}')
 falta=$((pico + 10 - ${ya:-0}))
 echo "Espacio libre en $DATOS: ${libre} GB; pico ≈${pico} GB (${ya:-0} GB ya ocupados por corridas anteriores) + 10 GB de margen"
-[ "${libre:-0}" -ge "$falta" ] || { echo "No alcanza: hacen falta ${falta} GB libres. Usá DATOS=/otra/carpeta."; exit 1; }
+[ -n "${SIN_CHEQUEO:-}" ] || [ "${libre:-0}" -ge "$falta" ] || { echo "No alcanza: hacen falta ${falta} GB libres. Usá DATOS=/otra/carpeta."; exit 1; }
 
 # 1) entorno
 # onnxruntime/basic-pitch necesitan Python 3.11 (el python3 del sistema puede ser más nuevo y no tener ruedas)
-if [ ! -d .venv ]; then
+if [ ! -d "$VENV" ]; then
   if command -v python3.11 >/dev/null; then
-    python3.11 -m venv .venv
+    python3.11 -m venv "$VENV"
   elif command -v uv >/dev/null; then
-    uv venv -p 3.11 .venv && .venv/bin/python -m ensurepip -q
+    uv venv -p 3.11 "$VENV" && "$VENV/bin/python" -m ensurepip -q
   else
     echo "Hace falta Python 3.11: brew install python@3.11  (o instalá uv: brew install uv)"; exit 1
   fi
 fi
-. .venv/bin/activate
-pip install -q --upgrade pip
-grep -v "^basic-pitch" requirements.txt > /tmp/it_req.txt
-pip install -q -r /tmp/it_req.txt "setuptools<81" scikit-learn
-pip install -q --no-deps basic-pitch==0.4.0
+. "$VENV/bin/activate"
+if [ -z "${SIN_PIP:-}" ]; then
+  pip install -q --upgrade pip
+  grep -v "^basic-pitch" requirements.txt > /tmp/it_req.txt
+  pip install -q -r /tmp/it_req.txt "setuptools<81" scikit-learn
+  pip install -q --no-deps basic-pitch==0.4.0
+fi
 python -c "import torch; print('torch', torch.__version__, 'MPS', torch.backends.mps.is_available())"
 
 # 2) descargas (zenodo, CC BY 4.0); se saltean si los datos ya se convirtieron
-[ -f "$DATOS/datos/.convertidos" ] || python - "$DL" <<'PY'
+[ -f "$DATOS/datos/.convertidos" ] || [ -n "${SIN_DESCARGA:-}" ] || python - "$DL" <<'PY'
 import json, os, subprocess, sys, urllib.request
 dl = sys.argv[1]
 want = {"3371780": ["annotation.zip", "audio_mono-mic.zip", "audio_mono-pickup_mix.zip"],
@@ -75,6 +81,8 @@ PY
 # 3) conjuntos
 D=$DATOS/datos
 if [ ! -f "$D/.convertidos" ]; then
+  # una conversión cortada a la mitad se rehace desde cero (los .zip siguen ahí hasta el final)
+  rm -rf "$D/train" "$D/val" "$D/test" "$D/limpios" "$D/val_real" "$D/feat_train" "$D/feat_val"
   python -m itrain.guitarset "$DL/gs" "$D" --no-download
   python -m itrain.realdata gs-pickup "$DL/gs" "$D"
   mkdir -p "$DL/gt12" "$DL/gt3"
@@ -100,8 +108,6 @@ if [ ! -f "$D/.convertidos" ]; then
   python -m itrain.realdata lead "$L/gs_pickup_train" "$D/train/lead_mix" --copies "$COPIAS" --seed 301 --extra-leads "$L/gtechs_di_train"
   python -m itrain.realdata lead "$L/gs_pickup_val" "$D/val/lead_mix" --seed 501 --extra-leads "$L/gtechs_di_val"
   python -m itrain.realdata lead "$L/gs_pickup_test" "$D/test/lead_mix" --family test --seed 901 --extra-leads "$L/gtechs_di_test"
-  python -m itrain.repeats_data "$L/gs_pickup_test" "$D/rep_test" --prefix gs --seed 7
-  python -m itrain.repeats_data "$L/gtechs_di_test" "$D/rep_test" --prefix gt --seed 8
   mkdir -p "$D/val_real"
   for f in guitarset gs_elec gtechs_amp gtechs_elec lead_mix; do cp -R "$D/val/$f" "$D/val_real/$f"; done
   touch "$D/.convertidos"
@@ -109,12 +115,20 @@ if [ ! -f "$D/.convertidos" ]; then
 fi
 
 # 4) rasgos (frontal fijo de Basic Pitch)
-[ -f "$D/feat_val/.listo" ] || { python -m itrain.features "$D/val" "$D/feat_val" --work "$D/work" --hop "$HOP" && touch "$D/feat_val/.listo"; }
-if [ ! -f "$D/feat_train/.listo" ]; then
-  python -m itrain.features "$D/train" "$D/feat_train" --work "$D/work" --hop "$HOP" && touch "$D/feat_train/.listo"
-  # el audio de entrenamiento ya no hace falta (validación y prueba se quedan para calibrar y medir)
-  rm -rf "$D/train" "$D/limpios/gs_pickup_train" "$D/limpios/gtechs_di_train"
-fi
+# nivel por nivel; el audio de entrenamiento de cada nivel se borra apenas tiene sus rasgos
+# (validación y prueba se quedan para calibrar y medir)
+dir_nivel() { case $1 in 7) echo guitarset;; 8) echo gs_elec;; 9) echo gtechs_amp;; 10) echo gtechs_elec;; 11) echo lead_mix;; *) echo "nivel$1";; esac; }
+mkdir -p "$D/feat_val" "$D/feat_train"
+for lv in $(seq 0 11); do
+  [ -f "$D/feat_val/.listo$lv" ] || { python -m itrain.features "$D/val" "$D/feat_val" --work "$D/work" --hop "$HOP" --levels "$lv" && touch "$D/feat_val/.listo$lv"; }
+done
+for lv in $(seq 0 11); do
+  if [ ! -f "$D/feat_train/.listo$lv" ]; then
+    python -m itrain.features "$D/train" "$D/feat_train" --work "$D/work" --hop "$HOP" --levels "$lv" && touch "$D/feat_train/.listo$lv"
+  fi
+  rm -rf "$D/train/$(dir_nivel "$lv")"
+done
+rm -rf "$D/limpios/gs_pickup_train" "$D/limpios/gtechs_di_train"
 
 # 5) entrenamiento (refinador XL; 70 % de cada lote es audio real, la guitarra principal pesa más)
 OUT=$MODELOS/xl1
