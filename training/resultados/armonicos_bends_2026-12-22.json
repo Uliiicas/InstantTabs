@@ -1,0 +1,23 @@
+{
+  "fecha": "2026-12-22",
+  "modelo": "e3 (umbrales 0.6/0.3/35 ms/0.35)",
+  "cuerda_al_aire": {
+    "caso": "Cliffs of Dover (cover, YouTube ELPemgguDfw) 7,45 s: suena la 6.ª al aire (Mi2); el motor 0.1.2 marcaba además Mi3, Si3, Mi4 y Sol#4 y la Mi2 150 ms tarde con confianza 0,39",
+    "antes": "quedaban las 5 notas (el filtro exigía que la fundamental empiece como mucho 60 ms después)",
+    "despues": "queda solo Mi2, empezando en 7,446 s; las 4 armónicas pasan a ignoredNotes (motivo harmonic)",
+    "regla": "grupo de ≥3 notas que arrancan juntas (60 ms), todas armónicos (12/19/24/28/31/36) de una nota más grave que aparece 110–250 ms después con confianza < 0,5, con la octava entre ellas",
+    "efecto_en_pruebas": "sin cambios en F1 (±0,0001) en GuitarSet, Guitar-TECHS, EGSet12, distorsión, delay, looper y mezclas con acompañamiento; en total apartó 3 notas (1 tocada) en todas las pruebas"
+  },
+  "bends_guitar_techs": {
+    "datos": "Guitar-TECHS P1 y P2, técnica Bendings (micamp y DI, 104 bends anotados) y como control Vibrato P1/P2 + escalas P2 A/C/E/Gb (1305 notas sin bends)",
+    "antes": {"bends_detectados": "56/104 (54 %)", "semitonos_correctos": "45/56", "bends_inventados_en_controles": 38},
+    "despues": {"bends_detectados": "76/104 (73 %)", "semitonos_correctos": "57/76", "bends_inventados_en_controles": 4},
+    "cambios": [
+      "bend dentro de una sola nota: la curva sube ≥80 cents y se queda arriba (antes solo se veían bends que el modelo partía en dos notas)",
+      "bend partido con hueco: hasta 160 ms entre la nota y la altura estirada si la de arriba no tiene ataque propio",
+      "la nota de arriba de un bend no puede tener ataque propio (< 0,45): así las escalas dejan de leerse como bends",
+      "no se miran los 3 últimos cuadros de la curva (traen el contorno de la nota siguiente)"
+    ],
+    "nota": "en las tomas de Bendings el motor marca otros ~66 bends fuera de los anotados; mirando las curvas, casi todos son bends reales que Guitar-TECHS anotó como una sola nota"
+  }
+}

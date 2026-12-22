@@ -110,6 +110,40 @@ def _append_curve(e: dict, nxt: dict, shift_cents: float = 0.0) -> None:
     e["confidence"] = round(max(e["confidence"], nxt["confidence"]), 3)
 
 
+BEND_MAX_GAP = 0.16     # s: cuadros perdidos entre la nota y la altura a la que se estira
+BEND_MAX_ONSET = 0.45   # ataque del modelo por debajo de esto = la nota de arriba no se volvió a pulsar
+BEND_MIN_RISE = 80      # cents que tiene que subir la curva dentro de una nota
+BEND_MIN_FRAMES = 3     # cuadros por encima de +30 cents (uno o dos sueltos son la nota siguiente)
+BEND_TAIL_SKIP = 3      # cuadros finales que no se miran en un bend dentro de una nota
+
+
+def _bend_in_curve(e: dict) -> dict | None:
+    """Bend que el modelo dejó en una sola nota: la curva sube ≥80 cents y se queda arriba."""
+    pts = e["pitchCurve"]
+    if len(pts) < 6 or e["dur"] < 0.12:
+        return None
+    t = np.array([p[0] for p in pts], dtype=float)
+    c = np.array([p[1] for p in pts], dtype=float)
+    base = float(np.median(c[: max(2, len(c) // 3)]))
+    rel = c - base
+    # los últimos cuadros pueden traer el contorno de la nota siguiente: no cuentan
+    rel = rel[: len(rel) - BEND_TAIL_SKIP]
+    t = t[: len(rel)]
+    up = rel >= 30
+    if int(up.sum()) < BEND_MIN_FRAMES or float(np.max(rel)) < BEND_MIN_RISE:
+        return None
+    # la subida tiene que ser una sola tirada hacia arriba, no un vaivén
+    first = int(np.argmax(up))
+    seg = rel[first:]
+    if int(np.sum(seg >= 30)) < 0.6 * len(seg) and int(np.sum(seg < 0)) > 1:
+        return None
+    if float(np.min(rel[: max(1, first)])) < -40:  # bajaba antes: vibrato ancho o slide
+        return None
+    peak = float(np.percentile(rel[up], 75))
+    cents = int(np.clip(round(peak / 100), 1, 3) * 100)
+    return {"type": "bend", "cents": cents, "confidence": 0.5, "estimated": True, "at": round(float(t[first]), 3)}
+
+
 def detect_techniques(events: list[dict], onset_strength=None) -> list[dict]:
     """Bends, vibrato, slides y ligados con evidencia en la curva y el ataque.
 
@@ -180,7 +214,13 @@ def detect_techniques(events: list[dict], onset_strength=None) -> list[dict]:
             base_c = float(np.median(head))
             rising_tail = (cents.size > 3 and float(np.max(tail)) - base_c >= 60
                            and int(np.sum(tail - base_c >= 30)) >= 2)
-            if abs(gap) < 0.03 and 1 <= interval <= 3 and rising_tail:
+            # Al estirar la cuerda el modelo suele perder unos cuadros entre las dos alturas: un hueco
+            # corto también vale si la nota de arriba no tiene ataque propio y la de abajo ya subía.
+            tail_up = cents.size > 3 and int(np.sum(tail - base_c >= 30)) >= 2
+            stretched = -0.03 <= gap <= BEND_MAX_GAP and st < BEND_MAX_ONSET and tail_up
+            # La nota de arriba de un bend no se vuelve a pulsar: con ataque propio es la nota siguiente de
+            # una escala, y la subida del final es su contorno que se cuela.
+            if 1 <= interval <= 3 and st < BEND_MAX_ONSET and ((abs(gap) < 0.03 and rising_tail) or stretched):
                 bend_cents = interval * 100
                 _append_curve(e, nxt, bend_cents)
                 e["techniques"].append({"type": "bend", "cents": bend_cents, "confidence": 0.6, "estimated": True,
@@ -195,6 +235,14 @@ def detect_techniques(events: list[dict], onset_strength=None) -> list[dict]:
         out.append(e)
         i += 1
     events = out
+
+    # 2b) Bends dentro de una sola nota: la curva sube de forma sostenida (no oscila como un vibrato)
+    for e in events:
+        if any(t["type"] in ("bend", "slide_up") for t in e["techniques"]):
+            continue
+        b = _bend_in_curve(e)
+        if b is not None:
+            e["techniques"].append(b)
 
     # 3) Vibrato y slide de entrada por nota
     for e in events:
