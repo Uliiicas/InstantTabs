@@ -106,17 +106,24 @@ kbd { background: #1a2540; border: 1px solid var(--line); border-bottom-width: 2
 .ws-tools { grid-area: tools; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
 .tabwrap { position: relative; overflow: hidden; border-radius: 10px; background: #0b1222; border: 1px solid var(--line); }
 .tabwrap svg { display: block; }
-.tab-note rect { fill: #0b1222; stroke: #6f7d99; stroke-width: 1.4; }
-.tab-note text { fill: var(--text); font-weight: 700; font-size: 14px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.tab-note rect { fill: #0b1222; stroke: transparent; stroke-width: 1.4; }
+.tab-note text { fill: var(--text); font-weight: 700; font-size: 16px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .tab-note { cursor: pointer; }
-.tab-note.est rect { stroke-dasharray: 3 2; }
+.tab-note.est rect { stroke: #566482; stroke-dasharray: 3 2; }
+.tab-note.bend rect { fill: #3a2c0c; stroke: var(--amber); }
+.tab-note.bend > text { fill: var(--amber); }
 .tab-note.dim { opacity: 0.35; }
 .tab-note.on rect { fill: var(--cyan); stroke: var(--cyan); }
-.tab-note.on text { fill: #04121a; }
-.tab-note.sel rect { stroke: var(--amber); stroke-width: 2.4; }
+.tab-note.on > text { fill: #04121a; }
+.tab-note.sel rect { stroke: #fff; stroke-dasharray: none; stroke-width: 2.4; }
 .tab-note.diff-add rect { stroke: var(--violet); stroke-width: 2.4; }
 .tab-note.diff-fing rect { stroke: var(--amber); stroke-dasharray: 2 2; stroke-width: 2.2; }
-.tab-note .tech { fill: var(--mint); font-size: 11px; font-weight: 600; }
+.tab-note .tech { fill: var(--mint); font-size: 12px; font-weight: 700; }
+.tab-tech { fill: none; stroke: var(--mint); stroke-width: 1.8; stroke-linecap: round; }
+.tab-bend path { fill: none; stroke: var(--amber); stroke-width: 2; }
+.tab-bend path.head { fill: var(--amber); stroke: none; }
+.tab-note .tab-bend text { fill: var(--amber); font-size: 12px; }
+.tab-barnum { fill: var(--muted); font-size: 11px; text-anchor: middle; dominant-baseline: central; }
 .tab-note .edited { fill: var(--amber); }
 .tab-sustain { stroke: #3a4a6c; stroke-width: 3; }
 .tab-sustain.on { stroke: var(--cyan); }

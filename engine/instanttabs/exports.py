@@ -12,8 +12,6 @@ from .errors import EngineError
 
 STEP_NAMES = ["C", "C", "D", "D", "E", "F", "F", "G", "G", "A", "A", "B"]
 STEP_ALTER = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0]
-TECH_SYMBOL = {"bend": "b", "vibrato": "~", "slide_up": "/", "slide_down": "\\", "hammer": "h", "pull": "p",
-               "release": "r"}
 
 
 def active(project: dict) -> dict:
@@ -214,10 +212,76 @@ def export_musicxml(project: dict, out_dir: Path) -> Path:
 
 # ------------------------------------------------------------------ PDF
 
+def _pdf_note(c, n: dict, x: float, ly: float, top: float, em: float, prev: tuple[float, dict] | None) -> None:
+    """Número y signos de una nota. El bend es lo único en color y lo único que sube sobre la tablatura."""
+    from reportlab.lib.colors import HexColor
+
+    from .tab_layout import ARROW_EM, bend_text, is_bend, kinds, label_em
+
+    k = kinds(n)
+    half = label_em(n) * em / 2
+    ink, bend_ink = HexColor("#000000"), HexColor("#B45309")
+    bend = is_bend(n)
+
+    def head(hx: float, hy: float, up: bool):
+        s = -1 if up else 1
+        p = c.beginPath()
+        p.moveTo(hx, hy)
+        p.lineTo(hx - 2, hy + s * 4)
+        p.lineTo(hx + 2, hy + s * 4)
+        p.close()
+        c.drawPath(p, stroke=0, fill=1)
+
+    c.setLineWidth(0.9)
+    if bend:
+        c.setStrokeColor(bend_ink)
+        c.setFillColor(bend_ink)
+        r, tip, peak = x + half, x + half + ARROW_EM * em, top + 9
+        if "bend" in k:
+            c.bezier(r, ly, tip - 2, ly, tip, ly + 3, tip, peak - 3)
+            head(tip, peak, True)
+        else:
+            c.setDash(1.5, 1.5)
+            c.line(x, ly + 4, x, peak)
+            c.line(x, peak, tip, peak)
+            c.setDash()
+        if "release" in k:
+            c.bezier(tip, peak, tip + 7, peak, tip + 9, peak - 3, tip + 9, ly + 5)
+            head(tip + 9, ly + 1, False)
+        c.setFont("Helvetica-Bold", 6.5)
+        c.drawCentredString(tip, peak + 2, bend_text(n))
+    c.setFillColor(HexColor("#FDE9C8") if bend else HexColor("#FFFFFF"))
+    if bend:
+        c.roundRect(x - half, ly - 4.3, 2 * half, 8.6, 2, stroke=1, fill=1)
+    else:
+        c.rect(x - half, ly - 4, 2 * half, 8, stroke=0, fill=1)
+    c.setFillColor(ink)
+    c.setFont("Helvetica-Bold", em)
+    c.drawCentredString(x, ly - em * 0.36, str(n["fret"]))
+    c.setStrokeColor(ink)
+    c.setLineWidth(0.8)
+    if "vibrato" in k:
+        wx = x + half + (ARROW_EM * em + len(bend_text(n)) * 2 if bend else 0)
+        wy = top + 13 if bend else ly + 4.5
+        for i in range(4):
+            c.bezier(wx + 3 * i, wy, wx + 3 * i + 1, wy + (2 if i % 2 else -2), wx + 3 * i + 2, wy + (2 if i % 2 else -2), wx + 3 * i + 3, wy)
+    if k & {"slide_up", "slide_down"}:
+        s = 1 if "slide_up" in k else -1
+        c.line(x - half - 7, ly - 2.5 * s, x - half - 1, ly + 2.5 * s)
+    if k & {"hammer", "pull"}:
+        x1 = prev[0] + label_em(prev[1]) * em / 2 - 1 if prev and n["t"] - prev[1]["t"] < 1.5 else x - half - 8
+        x2 = x - half + 1
+        c.bezier(x1, ly + 3.5, x1 + (x2 - x1) * 0.3, ly + 6, x1 + (x2 - x1) * 0.7, ly + 6, x2, ly + 3.5)
+        c.setFont("Helvetica", 6)
+        c.drawCentredString((x1 + x2) / 2, ly + 6.2, "h" if "hammer" in k else "p")
+
+
 def export_pdf(project: dict, out_dir: Path) -> Path:
     from reportlab.lib.colors import HexColor
     from reportlab.lib.pagesizes import A4
     from reportlab.pdfgen import canvas
+
+    from .tab_layout import BAR_TOL_S, columns_of, is_bend, lines_of, measures
 
     p = out_dir / base_name(project, "pdf")
     c = canvas.Canvas(str(p), pagesize=A4)
@@ -230,7 +294,9 @@ def export_pdf(project: dict, out_dir: Path) -> Path:
     bpb = timing.get("beatsPerBar", 4)
     offset = project["settings"].get("tabOffsetMs", 0) / 1000.0
     n_strings = len(project["settings"]["tuning"])
-    line_gap = 9
+    line_gap = 10
+    em = 9.0  # tamaño de los números
+    per_beat = 40.0  # ancho de un pulso cuando las notas no piden más
     y = H - margin
 
     def header():
@@ -255,17 +321,22 @@ def export_pdf(project: dict, out_dir: Path) -> Path:
             continue
         from .analysis import beat_position
 
-        beats = [beat_position(n["t"] + offset, timing) for n in notes]
-        bar0 = int(min(beats) // bpb)
-        bar1 = int(max(b + n["dur"] / period for b, n in zip(beats, notes)) // bpb) + 1
-        bars_per_line = 2
-        sys_h = (n_strings - 1) * line_gap + 34
-        for line_start in range(bar0, bar1, bars_per_line):
-            need = sys_h + (30 if line_start == bar0 else 0)
+        def beat_of(t: float) -> float:
+            return beat_position(t + offset, timing)
+
+        bar0 = int(min(beat_of(n["t"] + BAR_TOL_S) for n in notes) // bpb)
+        bar1 = int(max(beat_of(n["t"]) + n["dur"] / period for n in notes) // bpb) + 1
+        ms = measures(columns_of(notes, em), beat_of, bar0, bar1, bpb, per_beat, em, usable)
+        lines = lines_of(ms, usable)
+        for li, line in enumerate(lines):
+            has_bend = any(is_bend(n) for m in line for col in m.columns for n in col.notes)
+            lane = 20 if has_bend else 8  # lugar para las flechas de bend sobre la 1.ª cuerda
+            need = (n_strings - 1) * line_gap + 26 + lane + (30 if li == 0 else 0)
             if y - need < margin:
                 c.showPage()
                 y = H - margin
-            if line_start == bar0:
+            if li == 0:
+                c.setFillColor(HexColor("#000000"))
                 c.setFont("Helvetica-Bold", 11)
                 c.drawString(margin, y, f"Frase {idx + 1} de {len(phrases)} · {ph.get('title', '')}")
                 y -= 13
@@ -274,45 +345,48 @@ def export_pdf(project: dict, out_dir: Path) -> Path:
                 c.drawString(margin, y, f"{ph.get('key') or ''} {('· ' + ph['scale']) if ph.get('scale') else ''} · "
                                         f"Técnicas: {tech} · {ph.get('hint', '')}"[:150])
                 y -= 14
-            top = y - 8
+            top = y - lane
+            bottom = top - (n_strings - 1) * line_gap
             x0 = margin + 20
-            c.setFont("Helvetica-Bold", 8)
+            natural = sum(m.width for m in line)
+            # Los renglones llenos se justifican; el último de la frase queda a su ancho si es corto.
+            stretch = usable / natural if li < len(lines) - 1 or natural > 0.7 * usable else 1.0
+            c.setStrokeColor(HexColor("#999999"))
+            c.setLineWidth(0.5)
             for si in range(n_strings):
-                ly = top - si * line_gap
-                c.setStrokeColor(HexColor("#888888"))
-                c.setLineWidth(0.5)
-                c.line(x0, ly, x0 + usable, ly)
-            c.drawString(margin, top - (n_strings - 1) * line_gap / 2 - 3, "TAB")
-            span_beats = bars_per_line * bpb
-            for bl in range(bars_per_line + 1):
-                bx = x0 + usable * bl / bars_per_line
-                c.setLineWidth(0.8)
-                c.setStrokeColor(HexColor("#333333"))
-                c.line(bx, top, bx, top - (n_strings - 1) * line_gap)
-                if bl < bars_per_line:
+                c.line(x0, top - si * line_gap, x0 + natural * stretch, top - si * line_gap)
+            c.setFillColor(HexColor("#000000"))
+            c.setFont("Helvetica-Bold", 8)
+            c.drawString(margin, (top + bottom) / 2 - 3, "TAB")
+            c.setLineWidth(0.8)
+            c.setStrokeColor(HexColor("#333333"))
+            mx = x0
+            prev_x: dict[int, tuple[float, dict]] = {}  # última nota dibujada en cada cuerda del renglón
+            for mi, m in enumerate(line):
+                if m.starts or mi == 0:
+                    c.setStrokeColor(HexColor("#333333"))
+                    c.setLineWidth(0.8)
+                    c.line(mx, top, mx, bottom)
+                if m.starts:
+                    c.setFillColor(HexColor("#666666"))
                     c.setFont("Helvetica", 6)
-                    c.drawString(bx + 2, top + 4, str(line_start + bl + 1))
-            for b, n in zip(beats, notes):
-                rel = b - line_start * bpb
-                if not (0 <= rel < span_beats) or not n.get("string"):
-                    continue
-                x = x0 + 6 + (usable - 12) * rel / span_beats
-                ly = top - (n["string"] - 1) * line_gap
-                txt = str(n["fret"])
-                tw = c.stringWidth(txt, "Helvetica-Bold", 8)
-                c.setFillColor(HexColor("#FFFFFF"))
-                c.rect(x - tw / 2 - 1, ly - 3.5, tw + 2, 7, stroke=0, fill=1)
-                c.setFillColor(HexColor("#000000"))
-                c.setFont("Helvetica-Bold", 8)
-                c.drawCentredString(x, ly - 2.8, txt)
-                sym = "".join(TECH_SYMBOL.get(t["type"], "") for t in n.get("techniques", []))
-                if sym:
-                    c.setFont("Helvetica", 6)
-                    c.drawString(x + tw / 2 + 1, ly + 1, sym)
-            y = top - (n_strings - 1) * line_gap - 22
+                    c.drawString(mx + 1, bottom - 9, str(m.bar + 1))
+                for col in m.columns:
+                    x = mx + col.x * stretch
+                    for n in col.notes:
+                        _pdf_note(c, n, x, top - (n["string"] - 1) * line_gap, top, em, prev_x.get(n["string"]))
+                        prev_x[n["string"]] = (x, n)
+                mx += m.width * stretch
+            c.setStrokeColor(HexColor("#333333"))
+            c.setLineWidth(0.8)
+            if li == len(lines) - 1 or lines[li + 1][0].starts:
+                c.line(mx, top, mx, bottom)
+            y = bottom - 20
         y -= 6
+    c.setFillColor(HexColor("#000000"))
     c.setFont("Helvetica", 7)
-    c.drawString(margin, 22, "b = bend · ~ = vibrato · / = slide · h = hammer-on · p = pull-off. "
+    c.drawString(margin, 22, "Flecha hacia arriba = bend, con lo que sube la nota · onda = vibrato · / = slide · "
+                             "h = hammer-on · p = pull-off. "
                              "Cuerda y traste estimados a partir del audio.")
     c.save()
     if p.stat().st_size < 800 or not p.read_bytes().startswith(b"%PDF"):
