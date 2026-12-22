@@ -1,1 +1,1 @@
-ENGINE_VERSION = "0.1.2"  # 0.1.2: aparta ecos de delay, loops y armónicos (invalida la caché)
+ENGINE_VERSION = "0.1.3"  # 0.1.3: cuerda al aire con armónicos y bends dentro de una nota (invalida la caché)
