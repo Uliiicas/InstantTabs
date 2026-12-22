@@ -51,6 +51,8 @@ El servidor valida tipos y rangos en cada PUT, importación y exportación, y re
 | POST | `/api/jobs` | `{mediaId, params, title, audiovisual}` → trabajo de análisis (con `audiovisual: true` y video, el proyecto nace con la versión de audio y la audiovisual activa) |
 | GET/DELETE | `/api/jobs/{id}` | Estado / cancelar |
 | GET/PUT | `/api/projects/{id}` | Leer / guardar |
+| DELETE | `/api/projects/{id}` | Mover el proyecto a la papelera (`projects/papelera/`); el medio no se borra |
+| POST | `/api/projects/{id}/restore` | Sacarlo de la papelera |
 | POST | `/api/projects/import` · `/{id}/relink` · `/{id}/reanalyze` | Importar, revincular, recalcular una frase (en una versión audiovisual reutiliza la pista visual) |
 | POST | `/api/projects/{id}/vision` | `{baseVersion}` → trabajo que devuelve `{version}` audiovisual; la interfaz la añade al proyecto |
 | POST | `/api/projects/{id}/export/{json\|pdf\|midi\|musicxml\|video}` | Exportar (video = trabajo) |

@@ -218,3 +218,27 @@ def list_projects() -> list[dict]:
                     "fileName": d["media"].get("fileName"), "durationSec": d["media"].get("durationSec"),
                     "notes": len(ver.get("notes", [])), "phrases": len(ver.get("phrases", []))})
     return out
+
+
+def _trash_path(project_id: str) -> Path:
+    return home() / "projects" / "papelera" / project_path(project_id).name
+
+
+def delete_project(project_id: str) -> None:
+    """Mueve el proyecto a la papelera. No toca el video ni la caché, que otros proyectos pueden usar."""
+    p = project_path(project_id)
+    if not p.exists():
+        raise EngineError("not_found", "No se encontró el proyecto.")
+    dest = _trash_path(project_id)
+    dest.parent.mkdir(exist_ok=True)
+    p.replace(dest)
+    p.with_suffix(".bak").unlink(missing_ok=True)
+
+
+def restore_project(project_id: str) -> None:
+    src, dest = _trash_path(project_id), project_path(project_id)
+    if not src.exists():
+        raise EngineError("not_found", "El proyecto no está en la papelera.")
+    if dest.exists():
+        raise EngineError("bad_project", "Ya existe un proyecto con ese identificador.")
+    src.replace(dest)

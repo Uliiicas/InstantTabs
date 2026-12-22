@@ -121,6 +121,9 @@ const serverApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(p),
     }),
+  /** Lo mueve a la papelera del motor; `restoreProject` lo deshace. */
+  deleteProject: (id: string) => call<{ ok: boolean }>(`/api/projects/${id}`, { method: "DELETE" }),
+  restoreProject: (id: string) => call<{ ok: boolean }>(`/api/projects/${id}/restore`, { method: "POST" }),
   importProject: (file: File) => {
     const fd = new FormData();
     fd.append("file", file);
@@ -174,6 +177,8 @@ const demoApi: typeof serverApi = {
     localStorage.setItem(demoKey(p.id), JSON.stringify({ ...p, updatedAt }));
     return { ok: true, updatedAt };
   },
+  deleteProject: notInDemo,
+  restoreProject: notInDemo,
   importProject: notInDemo,
   relink: notInDemo,
   reanalyze: notInDemo,

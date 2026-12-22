@@ -298,6 +298,18 @@ async def put_project(project_id: str, req: Request):
     return {"ok": True, "updatedAt": store.save_project(body)["updatedAt"]}
 
 
+@app.delete("/api/projects/{project_id}")
+def delete_project(project_id: str):
+    store.delete_project(project_id)
+    return {"ok": True}
+
+
+@app.post("/api/projects/{project_id}/restore")
+def restore_project(project_id: str):
+    store.restore_project(project_id)
+    return {"ok": True}
+
+
 @app.post("/api/projects/import")
 async def import_project(file: UploadFile = File(...)):
     try:
