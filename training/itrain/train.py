@@ -24,6 +24,16 @@ from .features import IGNORE, REAL_LEVEL, REAL_LEVELS
 from .model import export, load_head, split
 
 
+def pick_device(name: str = "auto") -> str:
+    if name != "auto":
+        return name
+    if torch.cuda.is_available():
+        return "cuda"
+    if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
 def load_level(root: Path, lv: int):
     p = lambda k: root / f"nivel{lv}_{k}.npy"  # noqa: E731
     if not p("feat").exists():
@@ -62,29 +72,34 @@ def val_loss(head, val, w, max_batches=8):
             n = len(d["feat"])
             ls = []
             for i in range(0, min(n, 16 * max_batches), 16):
-                ls.append(loss_fn(head, *batch_from(d, np.arange(i, min(n, i + 16))), w)[0].item())
+                dev = next(head.parameters()).device
+                b = [x.to(dev) for x in batch_from(d, np.arange(i, min(n, i + 16)))]
+                ls.append(loss_fn(head, *b, w)[0].item())
             out[lv] = round(float(np.mean(ls)), 4)
     head.train()
     return out
 
 
 def train(train_root: Path, val_root: Path, work: Path, out: Path, steps_per_stage=500, final_steps=1000,
-          batch=16, lr=5e-4, l2sp=1e-3, seed=0, levels=range(0, 11), arch="head", schedule="curriculum",
-          real_frac=0.5, real_weights=None, ch=32, init=None):
+          batch=16, lr=5e-4, l2sp=1e-3, seed=0, levels=range(0, 12), arch="head", schedule="curriculum",
+          real_frac=0.5, real_weights=None, ch=32, init=None, device="cpu", batch_size=None):
     """``real_frac``: si hay audio real (nivel 7, GuitarSet), fracción de cada lote que sale de ahí en todas
     las etapas; el resto sigue el currículo sintético."""
     torch.manual_seed(seed)
     torch.set_num_threads(4)
+    batch = batch_size or batch
+    dev = torch.device(device)
     rng = np.random.default_rng(seed)
     _, head_onnx, _ = split(work)
     head = load_head(head_onnx)
-    if arch == "refiner":
-        from .refiner import Refiner
+    if arch in ("refiner", "refiner_xl"):
+        from .refiner import Refiner, RefinerXL
 
-        head = Refiner(head, ch=ch)
+        head = (RefinerXL if arch == "refiner_xl" else Refiner)(head, ch=ch)
         if init:  # continuar desde un refinador ya entrenado (p. ej. gs1)
             head.load_state_dict(torch.load(init), strict=True)
         l2sp = 0.0  # el refinador empieza en cero; no hay pesos «originales» que preservar
+    head = head.to(dev)
     params = [p for p in head.parameters() if p.requires_grad]
     ref_params = [p.detach().clone() for p in params]
     tr = {lv: d for lv in levels if (d := load_level(train_root, lv))}
@@ -124,7 +139,7 @@ def train(train_root: Path, val_root: Path, work: Path, out: Path, steps_per_sta
             for lv in set(lvs):
                 k = int(np.sum(np.array(lvs) == lv))
                 parts.append(batch_from(tr[lv], rng.choice(len(tr[lv]["feat"]), k, replace=False)))
-            f, on, nt, ct = (torch.cat(x) for x in zip(*parts))
+            f, on, nt, ct = (torch.cat(x).to(dev) for x in zip(*parts))
             if rng.random() < 0.5:  # ruido leve sobre las entradas
                 f = f + 0.01 * torch.randn_like(f)
             loss, parts_l = loss_fn(head, f, on, nt, ct, w)
@@ -133,7 +148,9 @@ def train(train_root: Path, val_root: Path, work: Path, out: Path, steps_per_sta
             opt.step()
             opt.zero_grad()
             hist.append(parts_l)
-            if (step + 1) % 100 == 0:
+            if (step + 1) % 2000 == 0:  # copia de seguridad por si se corta
+                torch.save(head.state_dict(), out / "head_parcial.pt")
+            if (step + 1) % 100 == 0 or step == 0:
                 m = np.mean(hist[-100:], axis=0)
                 print(f"etapa {name} paso {step + 1}/{steps} onset {m[0]:.4f} nota {m[1]:.4f} contorno {m[2]:.4f} "
                       f"reg {reg.item():.3f} {time.time() - t0:.0f}s", flush=True)
@@ -141,7 +158,7 @@ def train(train_root: Path, val_root: Path, work: Path, out: Path, steps_per_sta
         print("val", name, v, flush=True)
         log["stages"].append({"stage": name, "steps": steps, "lr": stage_lr, "val": v})
         torch.save(head.state_dict(), out / f"head_etapa_{name}_{len(log['stages'])}.pt")
-    onnx_path = export(head, work, out / "instanttabs_notes.onnx")
+    onnx_path = export(head.to("cpu"), work, out / "instanttabs_notes.onnx")
     (out / "train_log.json").write_text(json.dumps(log, indent=1, ensure_ascii=False))
     print("exportado", onnx_path, flush=True)
     return onnx_path
@@ -157,13 +174,16 @@ if __name__ == "__main__":
     ap.add_argument("--final-steps", type=int, default=1000)
     ap.add_argument("--lr", type=float, default=5e-4)
     ap.add_argument("--l2sp", type=float, default=1e-3)
-    ap.add_argument("--arch", choices=["head", "refiner"], default="head")
+    ap.add_argument("--arch", choices=["head", "refiner", "refiner_xl"], default="head")
     ap.add_argument("--schedule", choices=["curriculum", "mezcla"], default="curriculum")
     ap.add_argument("--real-frac", type=float, default=0.5, help="fracción del lote con audio real")
     ap.add_argument("--real-weights", default="", help="pesos por nivel real, p. ej. 7:1,8:2,9:1,10:2")
     ap.add_argument("--ch", type=int, default=32, help="canales del refinador")
     ap.add_argument("--init", type=Path, help="pesos .pt de un refinador para continuar")
+    ap.add_argument("--device", default="auto", help="cpu, mps (GPU de Mac), cuda o auto")
+    ap.add_argument("--batch", type=int, default=16)
     a = ap.parse_args()
     rw = {int(k): float(v) for k, v in (x.split(":") for x in a.real_weights.split(",") if x)} or None
     train(a.train, a.val, a.work, a.out, a.steps, a.final_steps, lr=a.lr, l2sp=a.l2sp, arch=a.arch,
-          schedule=a.schedule, real_frac=a.real_frac, real_weights=rw, ch=a.ch, init=a.init)
+          schedule=a.schedule, real_frac=a.real_frac, real_weights=rw, ch=a.ch, init=a.init,
+          device=pick_device(a.device), batch_size=a.batch)

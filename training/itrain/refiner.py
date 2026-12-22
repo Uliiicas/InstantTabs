@@ -47,3 +47,25 @@ class Refiner(nn.Module):
         x = torch.cat([f, lo.unsqueeze(1), ln.unsqueeze(1)], dim=1)
         d = self.out(self.net(x))                      # (B, 2, T, 88)
         return torch.sigmoid(lo + d[:, 0]), torch.sigmoid(ln + d[:, 1]), contour
+
+
+class RefinerXL(Refiner):
+    """Refinador más grande (≈0,4 M parámetros con ch=64) con más contexto.
+
+    Además de lo que ve ``Refiner``, suma convoluciones dilatadas en el tiempo (≈±0,5 s)
+    y en frecuencia (±24 semitonos). Con ese contexto puede distinguir la guitarra que
+    lleva la melodía (más fuerte, más aguda, frases que siguen) del acompañamiento que
+    repite acordes debajo, sin suponer una sola nota a la vez.
+    """
+
+    def __init__(self, head: nn.Module, ch: int = 64):
+        super().__init__(head, ch)
+        self.net = nn.Sequential(
+            nn.Conv2d(10, ch, (5, 5), padding=(2, 2)), nn.ReLU(),
+            nn.Conv2d(ch, ch, (1, 13), padding=(0, 12), dilation=(1, 2)), nn.ReLU(),
+            nn.Conv2d(ch, ch, (1, 13), padding=(0, 24), dilation=(1, 4)), nn.ReLU(),
+            nn.Conv2d(ch, ch, (7, 1), padding=(3, 0)), nn.ReLU(),
+            nn.Conv2d(ch, ch, (5, 1), padding=(8, 0), dilation=(4, 1)), nn.ReLU(),
+            nn.Conv2d(ch, ch, (5, 1), padding=(16, 0), dilation=(8, 1)), nn.ReLU(),
+            nn.Conv2d(ch, ch, (3, 3), padding=(1, 1)), nn.ReLU(),
+        )

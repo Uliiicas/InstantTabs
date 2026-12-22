@@ -23,7 +23,7 @@ FPS = SR / HOP
 IGNORE = 2
 REAL_LEVEL = 7  # GuitarSet (audio real), carpeta «guitarset» en vez de «nivel7»
 # niveles de audio real (carpeta → número). 8+ = guitarra eléctrica (ver realdata.py)
-REAL_DIRS = {7: "guitarset", 8: "gs_elec", 9: "gtechs_amp", 10: "gtechs_elec"}
+REAL_DIRS = {7: "guitarset", 8: "gs_elec", 9: "gtechs_amp", 10: "gtechs_elec", 11: "lead_mix"}
 REAL_LEVELS = tuple(REAL_DIRS)
 # Desplazamiento de las etiquetas en cuadros. Medido: con 0 los inicios salen
 # a +3 ms del real; con +1,37 (el pico del modelo original) salían a +16 ms.
@@ -81,7 +81,7 @@ def level_dir(src: Path, lv: int) -> Path:
     return src / REAL_DIRS.get(lv, f"nivel{lv}")
 
 
-def build(src: Path, dst: Path, workdir: Path, levels=range(0, 11)):
+def build(src: Path, dst: Path, workdir: Path, levels=range(0, 12)):
     import onnxruntime as ort
 
     fe, _, _ = split(workdir)
@@ -123,4 +123,4 @@ if __name__ == "__main__":
     ap.add_argument("--work", type=Path, default=Path("work"))
     ap.add_argument("--levels", default="", help="solo estos niveles, p. ej. 8,10")
     a = ap.parse_args()
-    build(a.src, a.dst, a.work, [int(x) for x in a.levels.split(",")] if a.levels else range(0, 11))
+    build(a.src, a.dst, a.work, [int(x) for x in a.levels.split(",")] if a.levels else range(0, 12))
