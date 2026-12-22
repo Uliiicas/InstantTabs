@@ -28,6 +28,9 @@ button:hover:not(:disabled) { border-color: #3b4d72; background: #1c2a47; }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button.primary { background: var(--cyan); color: #04121a; border-color: var(--cyan); font-weight: 650; }
 button.primary:hover:not(:disabled) { background: #5fe3f5; }
+a.button { display: inline-block; text-decoration: none; border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; }
+.panel a.button.primary, a.button.primary { background: var(--cyan); color: #04121a; border-color: var(--cyan); font-weight: 650; }
+a.button.primary:hover { background: #5fe3f5; }
 button.on { border-color: var(--cyan); color: var(--cyan); background: rgba(34, 211, 238, 0.1); }
 button.danger { border-color: #6b2a36; color: #fda4af; }
 button.icon { padding: 6px 10px; min-width: 38px; }

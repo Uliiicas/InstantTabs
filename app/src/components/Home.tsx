@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, DEMO, DEMO_MESSAGE, pollJob } from "../api";
+import { api, ApiError, DEMO, DEMO_MESSAGE, localAppUrl, pollJob, probeLocalApp, takeLinkFromQuery } from "../api";
 import type { Health, Job } from "../types";
 import { formatTime } from "../lib/music";
 
@@ -17,6 +17,9 @@ export function Home({ onMedia, onOpenProject }: Props) {
   const [recent, setRecent] = useState<any[]>([]);
   const [health, setHealth] = useState<Health | null>(null);
   const [healthErr, setHealthErr] = useState<string | null>(null);
+  /** Demo de Pages: enlace que no pudimos pasar solos a la app de la Mac. */
+  const [handoff, setHandoff] = useState<string | null>(null);
+  const fromQuery = useRef(false);
   const job = useRef<Job | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const projInput = useRef<HTMLInputElement>(null);
@@ -24,14 +27,35 @@ export function Home({ onMedia, onOpenProject }: Props) {
   useEffect(() => {
     api.health().then(setHealth).catch((e) => setHealthErr(e.message));
     api.projects().then(setRecent).catch(() => undefined);
+    // Enlace que llega desde la demo de Pages («Abrir en la app de tu Mac»).
+    if (!DEMO && !fromQuery.current) {
+      fromQuery.current = true;
+      const link = takeLinkFromQuery();
+      if (link) {
+        setUrl(link);
+        void importUrl(link);
+      }
+    }
   }, []);
 
-  async function importUrl() {
+  /** En la demo no hay motor: el enlace se pasa a la app local de la Mac. */
+  async function sendToLocalApp(link: string) {
+    setError(null);
+    setHandoff(null);
+    setBusy("Buscando la app InstantTabs en tu Mac…");
+    const open = await probeLocalApp();
+    setBusy(null);
+    if (open) location.href = localAppUrl(link);
+    else setHandoff(link);
+  }
+
+  async function importUrl(link = url) {
+    if (DEMO) return sendToLocalApp(link.trim());
     setError(null);
     setBusy("Preparando descarga…");
     setProgress(0);
     try {
-      const j = await api.importUrl(url.trim());
+      const j = await api.importUrl(link.trim());
       job.current = j;
       const done = await pollJob(j.id, (u) => {
         setBusy(u.message);
@@ -93,7 +117,7 @@ export function Home({ onMedia, onOpenProject }: Props) {
           <a href="https://github.com/Uliiicas/InstantTabs#arranque" target="_blank" rel="noreferrer">
             Cómo instalarla
           </a>
-          . Abre uno de los ejemplos de abajo para probar la práctica frase a frase.
+          . También puedes abrir uno de los ejemplos de abajo para probar la práctica frase a frase.
         </div>
       )}
       {healthErr && <div className="panel error">{healthErr}</div>}
@@ -170,6 +194,30 @@ export function Home({ onMedia, onOpenProject }: Props) {
           />
         </div>
 
+        {handoff && (
+          <div className="panel demo col" data-testid="handoff">
+            <div>
+              <strong>Este enlace se analiza en la app de tu Mac.</strong> No pude comprobar si está abierta: Safari no deja que
+              una página web hable con la app, y en Chrome hay que permitir el «acceso a la red local» cuando lo pregunta.
+            </div>
+            <ol className="small">
+              <li>
+                Abre InstantTabs en tu Mac (doble clic en <strong>InstantTabs</strong> en Aplicaciones, o <code>./iniciar.sh</code>) y
+                espera a que diga que está lista.
+              </li>
+              <li>Pulsa el botón de abajo: se abrirá la app con este enlace y empezará a descargarlo.</li>
+            </ol>
+            <div className="row">
+              <a className="button primary" href={localAppUrl(handoff)} data-testid="open-local">
+                Abrir en la app de mi Mac
+              </a>
+            </div>
+            <div className="muted small">
+              Si sale «No se puede conectar con el servidor», la app no está abierta todavía. Solo funciona en la Mac donde instalaste
+              InstantTabs.
+            </div>
+          </div>
+        )}
         {busy && (
           <div className="col">
             <div className="row">
