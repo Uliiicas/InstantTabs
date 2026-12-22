@@ -1,0 +1,311 @@
+{
+ "fecha": "2026-12-21",
+ "modelo": "e3, umbrales 0.6/0.3/35 ms/0.35",
+ "conjuntos": {
+  "control_*": "GuitarSet 05 (gs) / Guitar-TECHS P3 (gt), 70 % con amplificador, sin delay ni looper",
+  "delay_*": "lo mismo + delay digital 0,2–0,7 s, realimentación 0,3–0,6; ecos fuera de la referencia",
+  "looper_*": "frase de 3–8 s repetida exacta 3–4 veces + otra frase encima; referencia = primera vuelta + lo de encima"
+ },
+ "resultados": {
+  "control_gs": {
+   "base": {
+    "precision": 0.894,
+    "recall": 0.866,
+    "f1": 0.88,
+    "recall_notas_sueltas": 0.91,
+    "recall_notas_simultaneas": 0.839,
+    "cantidad_correcta_grupos": 0.757,
+    "cantidad_correcta_sueltas": 0.871,
+    "cantidad_correcta_simultaneas": 0.524,
+    "notas_ref": 8715,
+    "notas_est": 8436
+   },
+   "repeticiones": {
+    "precision": 0.894,
+    "recall": 0.866,
+    "f1": 0.88,
+    "recall_notas_sueltas": 0.91,
+    "recall_notas_simultaneas": 0.839,
+    "cantidad_correcta_grupos": 0.757,
+    "cantidad_correcta_sueltas": 0.871,
+    "cantidad_correcta_simultaneas": 0.524,
+    "notas_ref": 8715,
+    "notas_est": 8436
+   },
+   "armonicos": {
+    "precision": 0.902,
+    "recall": 0.864,
+    "f1": 0.882,
+    "recall_notas_sueltas": 0.909,
+    "recall_notas_simultaneas": 0.836,
+    "cantidad_correcta_grupos": 0.762,
+    "cantidad_correcta_sueltas": 0.874,
+    "cantidad_correcta_simultaneas": 0.537,
+    "notas_ref": 8715,
+    "notas_est": 8348
+   },
+   "ambos": {
+    "precision": 0.902,
+    "recall": 0.864,
+    "f1": 0.882,
+    "recall_notas_sueltas": 0.909,
+    "recall_notas_simultaneas": 0.836,
+    "cantidad_correcta_grupos": 0.762,
+    "cantidad_correcta_sueltas": 0.874,
+    "cantidad_correcta_simultaneas": 0.537,
+    "notas_ref": 8715,
+    "notas_est": 8348
+   }
+  },
+  "control_gt": {
+   "base": {
+    "precision": 0.813,
+    "recall": 0.737,
+    "f1": 0.773,
+    "recall_notas_sueltas": 0.763,
+    "recall_notas_simultaneas": 0.683,
+    "cantidad_correcta_grupos": 0.658,
+    "cantidad_correcta_sueltas": 0.729,
+    "cantidad_correcta_simultaneas": 0.318,
+    "notas_ref": 1644,
+    "notas_est": 1490
+   },
+   "repeticiones": {
+    "precision": 0.814,
+    "recall": 0.729,
+    "f1": 0.769,
+    "recall_notas_sueltas": 0.752,
+    "recall_notas_simultaneas": 0.682,
+    "cantidad_correcta_grupos": 0.648,
+    "cantidad_correcta_sueltas": 0.718,
+    "cantidad_correcta_simultaneas": 0.313,
+    "notas_ref": 1644,
+    "notas_est": 1471
+   },
+   "armonicos": {
+    "precision": 0.826,
+    "recall": 0.726,
+    "f1": 0.773,
+    "recall_notas_sueltas": 0.752,
+    "recall_notas_simultaneas": 0.672,
+    "cantidad_correcta_grupos": 0.655,
+    "cantidad_correcta_sueltas": 0.721,
+    "cantidad_correcta_simultaneas": 0.339,
+    "notas_ref": 1644,
+    "notas_est": 1444
+   },
+   "ambos": {
+    "precision": 0.827,
+    "recall": 0.718,
+    "f1": 0.769,
+    "recall_notas_sueltas": 0.741,
+    "recall_notas_simultaneas": 0.67,
+    "cantidad_correcta_grupos": 0.646,
+    "cantidad_correcta_sueltas": 0.712,
+    "cantidad_correcta_simultaneas": 0.335,
+    "notas_ref": 1644,
+    "notas_est": 1426
+   }
+  },
+  "delay_gs": {
+   "base": {
+    "precision": 0.636,
+    "recall": 0.821,
+    "f1": 0.717,
+    "recall_notas_sueltas": 0.879,
+    "recall_notas_simultaneas": 0.786,
+    "cantidad_correcta_grupos": 0.653,
+    "cantidad_correcta_sueltas": 0.746,
+    "cantidad_correcta_simultaneas": 0.465,
+    "notas_ref": 8715,
+    "notas_est": 11258
+   },
+   "repeticiones": {
+    "precision": 0.813,
+    "recall": 0.798,
+    "f1": 0.806,
+    "recall_notas_sueltas": 0.866,
+    "recall_notas_simultaneas": 0.757,
+    "cantidad_correcta_grupos": 0.663,
+    "cantidad_correcta_sueltas": 0.771,
+    "cantidad_correcta_simultaneas": 0.445,
+    "notas_ref": 8715,
+    "notas_est": 8553
+   },
+   "armonicos": {
+    "precision": 0.641,
+    "recall": 0.818,
+    "f1": 0.719,
+    "recall_notas_sueltas": 0.878,
+    "recall_notas_simultaneas": 0.781,
+    "cantidad_correcta_grupos": 0.658,
+    "cantidad_correcta_sueltas": 0.75,
+    "cantidad_correcta_simultaneas": 0.473,
+    "notas_ref": 8715,
+    "notas_est": 11117
+   },
+   "ambos": {
+    "precision": 0.822,
+    "recall": 0.795,
+    "f1": 0.808,
+    "recall_notas_sueltas": 0.866,
+    "recall_notas_simultaneas": 0.752,
+    "cantidad_correcta_grupos": 0.667,
+    "cantidad_correcta_sueltas": 0.774,
+    "cantidad_correcta_simultaneas": 0.45,
+    "notas_ref": 8715,
+    "notas_est": 8429
+   }
+  },
+  "delay_gt": {
+   "base": {
+    "precision": 0.719,
+    "recall": 0.688,
+    "f1": 0.703,
+    "recall_notas_sueltas": 0.702,
+    "recall_notas_simultaneas": 0.659,
+    "cantidad_correcta_grupos": 0.62,
+    "cantidad_correcta_sueltas": 0.677,
+    "cantidad_correcta_simultaneas": 0.348,
+    "notas_ref": 1644,
+    "notas_est": 1572
+   },
+   "repeticiones": {
+    "precision": 0.783,
+    "recall": 0.684,
+    "f1": 0.73,
+    "recall_notas_sueltas": 0.697,
+    "recall_notas_simultaneas": 0.655,
+    "cantidad_correcta_grupos": 0.613,
+    "cantidad_correcta_sueltas": 0.669,
+    "cantidad_correcta_simultaneas": 0.343,
+    "notas_ref": 1644,
+    "notas_est": 1435
+   },
+   "armonicos": {
+    "precision": 0.729,
+    "recall": 0.678,
+    "f1": 0.702,
+    "recall_notas_sueltas": 0.695,
+    "recall_notas_simultaneas": 0.642,
+    "cantidad_correcta_grupos": 0.616,
+    "cantidad_correcta_sueltas": 0.675,
+    "cantidad_correcta_simultaneas": 0.335,
+    "notas_ref": 1644,
+    "notas_est": 1529
+   },
+   "ambos": {
+    "precision": 0.793,
+    "recall": 0.675,
+    "f1": 0.729,
+    "recall_notas_sueltas": 0.691,
+    "recall_notas_simultaneas": 0.641,
+    "cantidad_correcta_grupos": 0.61,
+    "cantidad_correcta_sueltas": 0.668,
+    "cantidad_correcta_simultaneas": 0.335,
+    "notas_ref": 1644,
+    "notas_est": 1399
+   }
+  },
+  "looper_gs": {
+   "base": {
+    "precision": 0.386,
+    "recall": 0.768,
+    "f1": 0.514,
+    "recall_notas_sueltas": 0.84,
+    "recall_notas_simultaneas": 0.726,
+    "cantidad_correcta_grupos": 0.646,
+    "cantidad_correcta_sueltas": 0.754,
+    "cantidad_correcta_simultaneas": 0.437,
+    "notas_ref": 3131,
+    "notas_est": 6236
+   },
+   "repeticiones": {
+    "precision": 0.768,
+    "recall": 0.752,
+    "f1": 0.76,
+    "recall_notas_sueltas": 0.825,
+    "recall_notas_simultaneas": 0.709,
+    "cantidad_correcta_grupos": 0.671,
+    "cantidad_correcta_sueltas": 0.801,
+    "cantidad_correcta_simultaneas": 0.418,
+    "notas_ref": 3131,
+    "notas_est": 3065
+   },
+   "armonicos": {
+    "precision": 0.39,
+    "recall": 0.767,
+    "f1": 0.517,
+    "recall_notas_sueltas": 0.84,
+    "recall_notas_simultaneas": 0.724,
+    "cantidad_correcta_grupos": 0.653,
+    "cantidad_correcta_sueltas": 0.758,
+    "cantidad_correcta_simultaneas": 0.45,
+    "notas_ref": 3131,
+    "notas_est": 6150
+   },
+   "ambos": {
+    "precision": 0.776,
+    "recall": 0.752,
+    "f1": 0.763,
+    "recall_notas_sueltas": 0.825,
+    "recall_notas_simultaneas": 0.708,
+    "cantidad_correcta_grupos": 0.677,
+    "cantidad_correcta_sueltas": 0.804,
+    "cantidad_correcta_simultaneas": 0.43,
+    "notas_ref": 3131,
+    "notas_est": 3033
+   }
+  },
+  "looper_gt": {
+   "base": {
+    "precision": 0.31,
+    "recall": 0.577,
+    "f1": 0.404,
+    "recall_notas_sueltas": 0.591,
+    "recall_notas_simultaneas": 0.556,
+    "cantidad_correcta_grupos": 0.517,
+    "cantidad_correcta_sueltas": 0.581,
+    "cantidad_correcta_simultaneas": 0.295,
+    "notas_ref": 643,
+    "notas_est": 1195
+   },
+   "repeticiones": {
+    "precision": 0.588,
+    "recall": 0.551,
+    "f1": 0.569,
+    "recall_notas_sueltas": 0.552,
+    "recall_notas_simultaneas": 0.548,
+    "cantidad_correcta_grupos": 0.489,
+    "cantidad_correcta_sueltas": 0.55,
+    "cantidad_correcta_simultaneas": 0.277,
+    "notas_ref": 643,
+    "notas_est": 602
+   },
+   "armonicos": {
+    "precision": 0.314,
+    "recall": 0.566,
+    "f1": 0.404,
+    "recall_notas_sueltas": 0.581,
+    "recall_notas_simultaneas": 0.544,
+    "cantidad_correcta_grupos": 0.509,
+    "cantidad_correcta_sueltas": 0.57,
+    "cantidad_correcta_simultaneas": 0.295,
+    "notas_ref": 643,
+    "notas_est": 1159
+   },
+   "ambos": {
+    "precision": 0.594,
+    "recall": 0.54,
+    "f1": 0.566,
+    "recall_notas_sueltas": 0.542,
+    "recall_notas_simultaneas": 0.536,
+    "cantidad_correcta_grupos": 0.483,
+    "cantidad_correcta_sueltas": 0.542,
+    "cantidad_correcta_simultaneas": 0.277,
+    "notas_ref": 643,
+    "notas_est": 584
+   }
+  }
+ }
+}

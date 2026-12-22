@@ -235,3 +235,45 @@ python -m itrain.train datos/feat_train datos/feat_val --work datos/work --out m
     --ch 48 --init modelos/e2/head_etapa_todos_7.pt --steps 0 --final-steps 3000 --lr 9e-4 \
     --real-frac 0.7 --real-weights 7:1,8:1.5,9:1,10:2 --schedule mezcla
 ```
+
+## Notas que suenan pero no se tocan: delay, looper y armónicos (2026-12-21)
+
+El motor (`engine/instanttabs/repeats.py` y `harmonics.py`) aparta después de
+transcribir, con el parámetro `ignoreRepeats` (activo por defecto):
+
+- **Ecos de delay y vueltas de looper.** Candidatos por las notas (misma altura,
+  mismo retardo repetido) y **confirmación con el audio**: un eco o un loop copia
+  exacta la forma de onda, ruido de la púa incluido. En la banda 1–8 kHz la ventana
+  de 50 ms del ataque original y la del eco correlacionan ≈0,7; dos púas distintas
+  de la misma nota, ≈0 aunque vayan al mismo ritmo (por eso no se borran riffs
+  repetidos a mano). El retardo exacto sale de la autocorrelación del audio.
+- **Armónicos** (una cuerda al aire que sale como «varias notas a la vez»):
+  regresión logística sobre las notas que empiezan mientras suena otra más grave a
+  octava, 12.ª, doble octava… (`itrain/harmonics_fit.py`, ajustada en validación).
+  Umbral bajo (0,2) a propósito, para no perder notas tocadas.
+
+El resultado del análisis trae `ignoredNotes` (cada nota apartada con su motivo) y
+un aviso en `warnings`.
+
+Pruebas (`itrain/repeats_data.py`, GuitarSet 05 y Guitar-TECHS P3, nunca vistos;
+parámetros elegidos en validación con GuitarSet 04 y Guitar-TECHS P1/P2):
+
+| F1 (precisión / recall) | Sin filtro | Con filtro |
+|---|---|---|
+| GuitarSet + delay | 0,717 (0,64/0,82) | **0,808** (0,82/0,80) |
+| Guitar-TECHS + delay | 0,703 (0,72/0,69) | **0,729** (0,79/0,68) |
+| GuitarSet + looper | 0,514 (0,39/0,77) | **0,763** (0,78/0,75) |
+| Guitar-TECHS + looper | 0,404 (0,31/0,58) | **0,566** (0,59/0,54) |
+| GuitarSet sin efectos (control) | 0,880 (0,89/0,87) | 0,882 (0,90/0,86) |
+| Guitar-TECHS sin efectos (control) | 0,773 (0,81/0,74) | 0,769 (0,83/0,72) |
+
+- Delay y looper: casi todas las notas inventadas por los ecos desaparecen y se
+  pierde ≈1–2 % de notas tocadas (las que caen justo encima de un eco o de la vuelta).
+- Armónicos: el filtro sube 1–2 puntos la precisión en tomas sin efectos y casi no
+  cambia el F1. El refinador e3 ya evita la mayoría; los que quedan se parecen
+  mucho a octavas tocadas de verdad.
+- Límites: un delay analógico (retardo que fluctúa) o modulado copia peor la forma
+  de onda y se detecta menos; un looper con la frase muy tapada por lo tocado encima
+  deja algunas copias.
+
+Detalle: `resultados/repeticiones_2026-12-21.json`.
