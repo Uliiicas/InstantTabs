@@ -221,6 +221,14 @@ def fit_fretboard(prob: np.ndarray) -> FretFit | None:
             t_nut = tn
     # orientación: la cejuela (o, sin ella, el lado de trastes más separados) es t = 0
     ts = np.array(peaks, float) + tmin
+    if t_nut is not None and len(ts) >= 6:
+        # Los huecos se achican hacia el cuerpo. Si la «cejuela» está del lado de los huecos
+        # chicos, es el final del diapasón contra el cuerpo (visto en Cliffs of Dover en vivo).
+        gaps = np.diff(ts)
+        grows = np.polyfit(np.arange(len(gaps)), gaps, 1)[0] / max(float(np.median(gaps)), 1e-6)
+        nut_at_end = abs(t_nut - tmax) < abs(t_nut - tmin)
+        if (grows < -0.02 and nut_at_end) or (grows > 0.02 and not nut_at_end):
+            t_nut = None
     if t_nut is not None:
         flip = abs(t_nut - tmax) < abs(t_nut - tmin)
     elif len(ts) >= 4:
