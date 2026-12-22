@@ -268,3 +268,31 @@ test("modo audiovisual: la mano decide la posición en el mástil y se compara c
   results.audiovisual = { resumen: active.visualSummary };
   expect(errors).toEqual([]);
 });
+
+test("borrar una canción o todas desde el inicio, con deshacer", async ({ page }) => {
+  await importAndAnalyze(page);
+  await importAndAnalyze(page);
+  await page.goto("/");
+  const songs = page.locator(".song");
+  await expect(songs.nth(1)).toBeVisible();
+  const total = await songs.count();
+
+  await songs.first().getByRole("button", { name: /^Borrar/ }).click();
+  await expect(songs).toHaveCount(total - 1);
+  await expect(page.getByTestId("deleted")).toContainText("Se borró «");
+  await page.reload();
+  await expect(songs).toHaveCount(total - 1);
+
+  await importAndAnalyze(page);
+  await page.goto("/");
+  await expect(songs).toHaveCount(total);
+  await page.click("text=Borrar todas…");
+  await page.click("text=Cancelar");
+  await expect(songs).toHaveCount(total);
+  await page.click("text=Borrar todas…");
+  await page.click("text=Sí, borrar todas");
+  await expect(songs).toHaveCount(0);
+  await page.click("text=Deshacer");
+  await expect(songs).toHaveCount(total);
+  await expect(page.getByTestId("deleted")).toHaveCount(0);
+});
