@@ -429,7 +429,10 @@ export function Workspace({ initial, onClose }: Props) {
             · borde discontinuo = nota dudosa{diff ? " · ámbar discontinuo = digitación distinta en la otra versión" : ""}
           </span>
           <span style={{ color: "var(--amber)" }}>● editada</span>
-          {Object.entries({ b: "bend", "~": "vibrato", "/": "slide", h: "hammer-on", p: "pull-off" }).map(([k, v]) => (
+          <span style={{ color: "var(--amber)" }}>
+            <strong>↑</strong> bend: flecha y cuánto sube la nota
+          </span>
+          {Object.entries({ "∿": "vibrato", "/": "slide", h: "hammer-on", p: "pull-off" }).map(([k, v]) => (
             <span key={k}>
               <strong style={{ color: "var(--mint)" }}>{k}</strong> {v}
             </span>
