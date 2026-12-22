@@ -572,6 +572,20 @@ class HandObs:
     on_neck: bool
     score: float
     handedness: str
+    tap: list = field(default_factory=list)  # [[traste, cuerda], …] de la mano que pulsa si apoya en el diapasón
+
+
+def wrist_fret(landmarks, fit: "NeckFit") -> float:
+    """Posición de la muñeca a lo largo del mástil, en trastes (puede pasar de 24: el cuerpo)."""
+    hinv = np.linalg.inv(fit.H)
+    x, _ = nm.apply(hinv, [[landmarks[0][0] * fit.width, landmarks[0][1] * fit.height]])[0]
+    return nm.x_to_fret(min(max(x, -0.5), 0.97)) if x > 0 else 0.0
+
+
+# La muñeca de la mano que pisa queda debajo del mástil, a pocos trastes de las yemas; la de la
+# mano que pulsa queda sobre el cuerpo. Medido en tres videos (estudio y en vivo): muñeca de la
+# mano que pisa ≤ traste 18, de la que pulsa ≥ traste 25.
+PICK_WRIST_FRET = 22.0
 
 
 # Recortes (x0, y0, x1, y1 en fracción del cuadro) donde se vuelve a buscar la mano que pisa
@@ -706,7 +720,7 @@ class VisualTrack:
             "necks": [{"t": round(f.t, 3), "H": f.normalized(), "confidence": round(f.confidence, 2),
                        "frets": f.frets, "nut": f.nut, "source": f.source} for f in self.necks],
             "hands": [{"t": round(o.t, 3), "tips": [[round(a, 4), round(b, 4)] for a, b in o.tips_img],
-                       "neck": o.tips_neck, "onNeck": o.on_neck} for o in self.hands],
+                       "neck": o.tips_neck, "onNeck": o.on_neck, "tap": o.tap} for o in self.hands],
         }
 
 
@@ -720,7 +734,8 @@ class VisualTrack:
             tr.necks.append(NeckFit(hm / hm[2, 2], 0.0, int(f.get("frets", 0)), bool(f.get("nut")), w, h,
                                     f.get("source", "auto"), float(f["t"])))
         for o in d.get("hands", []):
-            tr.hands.append(HandObs(float(o["t"]), o.get("tips", []), o.get("neck", []), bool(o.get("onNeck")), 1.0, ""))
+            tr.hands.append(HandObs(float(o["t"]), o.get("tips", []), o.get("neck", []), bool(o.get("onNeck")), 1.0, "",
+                                    o.get("tap", [])))
         return tr
 
 
@@ -784,8 +799,13 @@ def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n
             hands = tracker.detect(rgb)
             if fit is not None and hands:
                 best = None
+                tap: list = []
                 for lms, side, sc in hands:
                     tips, on = tips_on_neck(lms, fit, n_strings)
+                    if wrist_fret(lms, fit) >= PICK_WRIST_FRET:
+                        # mano que pulsa: no es la que pisa, pero si toca el diapasón puede ser tapping
+                        tap += [x for x in tips if x is not None and 0.5 <= x[1] <= n_strings + 0.5]
+                        continue
                     seen = [x[0] for x in tips if x is not None]
                     # Con las dos manos sobre la guitarra, la que pisa es la más cercana a la
                     # cejuela: la que pulsa queda sobre el cuerpo o los últimos trastes.
@@ -793,6 +813,9 @@ def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n
                     cand = (on, near_nut, HandObs(t, [lms[i] for i in TIPS], tips, on, sc, side))
                     if best is None or cand[:2] > best[:2]:
                         best = cand
+                if best is None:
+                    best = (False, 0, HandObs(t, [], [None] * 4, False, 0.0, ""))
+                best[2].tap = tap
                 track.hands.append(best[2])
             else:
                 track.hands.append(HandObs(t, [], [None] * 4, False, 0.0, ""))
@@ -866,3 +889,35 @@ def candidate_costs(ev: dict, candidates: list[tuple[int, int]], n_strings: int,
         m = min(out.values())
         out = {k: v - m for k, v in out.items()}
     return out
+
+
+# ------------------------------------------------------------------ alcance de la mano
+
+REACH_SPAN = (2.0, 4.5)   # trastes que alcanza la mano: 2 por detrás del índice, 4,5 por delante del dedo más lejano
+REACH_TAP = 1.5           # una yema de la mano que pulsa sobre el diapasón alcanza ± 1,5 trastes (tapping)
+REACH_WINDOW = 0.25       # s alrededor del ataque: la mano puede estar llegando o yéndose
+
+
+def reach(track: VisualTrack, t: float, candidates: list[tuple[int, int]]) -> float | None:
+    """Cuántos trastes le faltan a la mano vista para poder tocar la nota en alguna de sus
+    posiciones (0 = alcanzable). ``None`` si no hay evidencia fiable: mástil dudoso, mano que
+    pisa vista en menos de dos cuadros, o una cuerda al aire posible (siempre alcanzable)."""
+    if any(f == 0 for _, f in candidates):
+        return 0.0
+    neck = track.neck_at(t)
+    if neck is None or neck.confidence < 0.5 or not candidates:
+        return None
+    obs = [o for o in track.hands if abs(o.t - (t + 0.03)) <= REACH_WINDOW]
+    fret_obs = [o for o in obs if o.on_neck and any(x is not None for x in o.tips_neck)]
+    if len(fret_obs) < 2 or not any(abs(o.t - (t + 0.03)) <= 0.12 for o in fret_obs):
+        return None
+    fs = [x[0] for o in fret_obs for x in o.tips_neck if x is not None]
+    lo, hi = min(fs) - REACH_SPAN[0], max(fs) + REACH_SPAN[1]
+    taps = [x[0] for o in obs for x in o.tap]
+    best = math.inf
+    for _, f in candidates:
+        d = max(0.0, lo - f, f - hi)
+        for x in taps:
+            d = min(d, max(0.0, abs(f - x) - REACH_TAP))
+        best = min(best, d)
+    return float(best)
