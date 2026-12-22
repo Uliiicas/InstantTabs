@@ -9,7 +9,7 @@
 # Uso (desde la raíz del repo):   bash training/entrenar_mac.sh
 # Variables: DATOS, MODELOS, PASOS (20000), LOTE (32), COPIAS (1), SINT (120 clips sintéticos por nivel),
 #            HOP (2.0 s entre ventanas), VENV (.venv), SIN_DESCARGA=1 (no bajar nada: usar lo que ya está),
-#            SIN_PIP=1 (no instalar paquetes).
+#            SIN_PIP=1 (no instalar paquetes), DESDE_PARCIAL=<pasos> (retomar desde head_parcial.pt).
 # Espacio que ocupa $DATOS en el pico: ≈22 GB con COPIAS=1 (≈9 GB más por cada copia extra). El chequeo
 # descuenta lo que ya está en $DATOS y exige 10 GB libres de margen. Los .zip se borran al convertirlos y el
 # audio de entrenamiento de cada nivel apenas se extraen sus rasgos. Si se corta, se vuelve a correr igual:
@@ -131,10 +131,19 @@ done
 rm -rf "$D/limpios/gs_pickup_train" "$D/limpios/gtechs_di_train"
 
 # 5) entrenamiento (refinador XL; 70 % de cada lote es audio real, la guitarra principal pesa más)
+# Guarda $OUT/reanudar.pt cada 500 pasos: si se corta, el mismo comando sigue desde ahí.
+# Para retomar una corrida vieja que solo dejó head_parcial.pt: DESDE_PARCIAL=<pasos hechos> (p. ej. 4000).
 OUT=$MODELOS/xl1
-python -m itrain.train "$D/feat_train" "$D/feat_val" --work "$D/work" --out "$OUT" --arch refiner_xl --ch 64 \
-  --steps 0 --final-steps "$PASOS" --lr 2e-3 --batch "$LOTE" --real-frac 0.7 \
-  --real-weights 7:1,8:1.5,9:1,10:1.5,11:3 --schedule mezcla --device auto | tee "$OUT.log"
+if [ ! -f "$OUT/train_log.json" ]; then
+  extra=()
+  if [ -n "${DESDE_PARCIAL:-}" ] && [ ! -f "$OUT/reanudar.pt" ]; then
+    extra=(--desde-parcial "$OUT/head_parcial.pt" --paso "$DESDE_PARCIAL")
+  fi
+  python -m itrain.train "$D/feat_train" "$D/feat_val" --work "$D/work" --out "$OUT" --arch refiner_xl --ch 64 \
+    --steps 0 --final-steps "$PASOS" --lr 2e-3 --batch "$LOTE" --real-frac 0.7 \
+    --real-weights 7:1,8:1.5,9:1,10:1.5,11:3 --schedule mezcla --device auto --save-every 500 ${extra[@]+"${extra[@]}"} \
+    | tee -a "$OUT.log"
+fi
 
 # 6) umbrales en validación y comparación en prueba (e3 = modelo actual del repo)
 python -m itrain.calibrate "$D/val_real" --model "$OUT/instanttabs_notes.onnx" > "$OUT/calibracion.json"

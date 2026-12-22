@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 from pathlib import Path
 
@@ -82,9 +83,15 @@ def val_loss(head, val, w, max_batches=8):
 
 def train(train_root: Path, val_root: Path, work: Path, out: Path, steps_per_stage=500, final_steps=1000,
           batch=16, lr=5e-4, l2sp=1e-3, seed=0, levels=range(0, 12), arch="head", schedule="curriculum",
-          real_frac=0.5, real_weights=None, ch=32, init=None, device="cpu", batch_size=None):
+          real_frac=0.5, real_weights=None, ch=32, init=None, device="cpu", batch_size=None, save_every=500,
+          from_partial=None, partial_step=0):
     """``real_frac``: si hay audio real (nivel 7, GuitarSet), fracción de cada lote que sale de ahí en todas
-    las etapas; el resto sigue el currículo sintético."""
+    las etapas; el resto sigue el currículo sintético.
+
+    Cada ``save_every`` pasos guarda ``reanudar.pt`` en ``out`` (pesos, optimizador, etapa, paso y estado
+    del azar). Si al arrancar existe, sigue desde ahí. ``from_partial`` + ``partial_step``: retoma desde una
+    copia de solo pesos (``head_parcial.pt`` de versiones anteriores) contando ``partial_step`` pasos ya
+    hechos en total; el optimizador empieza de nuevo."""
     torch.manual_seed(seed)
     torch.set_num_threads(4)
     batch = batch_size or batch
@@ -121,11 +128,42 @@ def train(train_root: Path, val_root: Path, work: Path, out: Path, steps_per_sta
         stages = [("todos", steps_per_stage * len(musical), lr), ("todos", final_steps, lr / 3)]
     opt = torch.optim.Adam(params, lr)
     t0 = time.time()
-    for name, steps, stage_lr in stages:
+    ckpt = out / "reanudar.pt"
+    start_stage, start_step = 0, 0
+    if ckpt.exists():
+        st = torch.load(ckpt, map_location="cpu", weights_only=False)
+        head.load_state_dict(st["head"])
+        opt.load_state_dict(st["opt"])
+        rng.bit_generator.state = st["rng"]
+        torch.set_rng_state(st["torch_rng"])
+        log["stages"] = st["log_stages"]
+        start_stage, start_step = st["stage"], st["step"]
+        print(f"retomando: etapa {start_stage + 1}/{len(stages)}, paso {start_step}", flush=True)
+    elif from_partial:
+        head.load_state_dict(torch.load(from_partial, map_location="cpu"))
+        left = int(partial_step)
+        while start_stage < len(stages) - 1 and left >= stages[start_stage][1]:
+            left -= stages[start_stage][1]
+            start_stage += 1
+        start_step = left
+        rng = np.random.default_rng(seed + 1 + int(partial_step))  # otros lotes que los ya vistos
+        print(f"retomando desde {from_partial}: etapa {start_stage + 1}/{len(stages)}, paso {start_step} "
+              "(optimizador nuevo)", flush=True)
+
+    def save_ckpt(si, step_done):
+        tmp = ckpt.with_suffix(".tmp")
+        torch.save({"head": head.state_dict(), "opt": opt.state_dict(), "rng": rng.bit_generator.state,
+                    "torch_rng": torch.get_rng_state(), "log_stages": log["stages"], "stage": si,
+                    "step": step_done}, tmp)
+        os.replace(tmp, ckpt)  # nunca queda una copia a medio escribir
+
+    for si, (name, steps, stage_lr) in enumerate(stages):
+        if si < start_stage:
+            continue
         for g in opt.param_groups:
             g["lr"] = stage_lr
         hist = []
-        for step in range(steps):
+        for step in range(start_step if si == start_stage else 0, steps):
             if name == "todos":
                 lvs = list(rng.choice(musical, batch))
             else:
@@ -148,8 +186,8 @@ def train(train_root: Path, val_root: Path, work: Path, out: Path, steps_per_sta
             opt.step()
             opt.zero_grad()
             hist.append(parts_l)
-            if (step + 1) % 2000 == 0:  # copia de seguridad por si se corta
-                torch.save(head.state_dict(), out / "head_parcial.pt")
+            if (step + 1) % save_every == 0:  # copia para retomar si se corta
+                save_ckpt(si, step + 1)
             if (step + 1) % 100 == 0 or step == 0:
                 m = np.mean(hist[-100:], axis=0)
                 print(f"etapa {name} paso {step + 1}/{steps} onset {m[0]:.4f} nota {m[1]:.4f} contorno {m[2]:.4f} "
@@ -158,6 +196,7 @@ def train(train_root: Path, val_root: Path, work: Path, out: Path, steps_per_sta
         print("val", name, v, flush=True)
         log["stages"].append({"stage": name, "steps": steps, "lr": stage_lr, "val": v})
         torch.save(head.state_dict(), out / f"head_etapa_{name}_{len(log['stages'])}.pt")
+        save_ckpt(si + 1, 0)
     onnx_path = export(head.to("cpu"), work, out / "instanttabs_notes.onnx")
     (out / "train_log.json").write_text(json.dumps(log, indent=1, ensure_ascii=False))
     print("exportado", onnx_path, flush=True)
@@ -182,8 +221,12 @@ if __name__ == "__main__":
     ap.add_argument("--init", type=Path, help="pesos .pt de un refinador para continuar")
     ap.add_argument("--device", default="auto", help="cpu, mps (GPU de Mac), cuda o auto")
     ap.add_argument("--batch", type=int, default=16)
+    ap.add_argument("--save-every", type=int, default=500, help="pasos entre copias para retomar (reanudar.pt)")
+    ap.add_argument("--desde-parcial", type=Path, help="retomar desde una copia de solo pesos (head_parcial.pt)")
+    ap.add_argument("--paso", type=int, default=0, help="con --desde-parcial: pasos ya hechos en total")
     a = ap.parse_args()
     rw = {int(k): float(v) for k, v in (x.split(":") for x in a.real_weights.split(",") if x)} or None
     train(a.train, a.val, a.work, a.out, a.steps, a.final_steps, lr=a.lr, l2sp=a.l2sp, arch=a.arch,
           schedule=a.schedule, real_frac=a.real_frac, real_weights=rw, ch=a.ch, init=a.init,
-          device=pick_device(a.device), batch_size=a.batch)
+          device=pick_device(a.device), batch_size=a.batch, save_every=a.save_every,
+          from_partial=a.desde_parcial, partial_step=a.paso)
