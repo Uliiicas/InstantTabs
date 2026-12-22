@@ -575,11 +575,23 @@ class HandObs:
     tap: list = field(default_factory=list)  # [[traste, cuerda], …] de la mano que pulsa si apoya en el diapasón
 
 
+def wrist_x(landmarks, fit: "NeckFit") -> float:
+    """Muñeca en el plano del mástil (``neck_model``): 0 = cejuela, 1 = puente, < 0 = clavijero."""
+    hinv = np.linalg.inv(fit.H)
+    return float(nm.apply(hinv, [[landmarks[0][0] * fit.width, landmarks[0][1] * fit.height]])[0][0])
+
+
 def wrist_fret(landmarks, fit: "NeckFit") -> float:
     """Posición de la muñeca a lo largo del mástil, en trastes (puede pasar de 24: el cuerpo)."""
-    hinv = np.linalg.inv(fit.H)
-    x, _ = nm.apply(hinv, [[landmarks[0][0] * fit.width, landmarks[0][1] * fit.height]])[0]
+    x = wrist_x(landmarks, fit)
     return nm.x_to_fret(min(max(x, -0.5), 0.97)) if x > 0 else 0.0
+
+
+# Ninguna mano toca con la muñeca más allá de la cejuela, sobre el clavijero. Con la numeración
+# bien puesta, las muñecas quedaron siempre en x ≥ 0,03 (tres videos); cuando el final del
+# diapasón contra el cuerpo se tomó por la cejuela (Cliffs of Dover en vivo, 2:09), la mano que
+# pulsa quedó en x ≈ −0,45 a −0,96. Ese mástil se descarta en ese cuadro.
+BEHIND_NUT_X = -0.25
 
 
 # La muñeca de la mano que pisa queda debajo del mástil, a pocos trastes de las yemas; la de la
@@ -781,6 +793,7 @@ def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n
                     hm = nm.from_calibration(calibration, n_strings, ww, hh)
                     manual = NeckFit(hm, 99.0, 0, True, ww, hh, "manual", start)
                     track.necks.append(manual)
+            hands = tracker.detect(rgb)
             if manual is None and t >= next_neck:
                 from . import neck_learned
 
@@ -788,6 +801,8 @@ def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n
                     fit = neck_learned.detect(rgb, n_strings)
                 else:
                     fit = detect_neck(rgb, last_fit, n_strings)
+                if fit is not None and any(wrist_x(lms, fit) < BEHIND_NUT_X for lms, _, _ in hands):
+                    fit = None  # numeración al revés: una mano «sobre el clavijero»
                 if fit is not None:
                     fit.t = t
                     track.necks.append(fit)
@@ -795,8 +810,9 @@ def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n
                 next_neck = t + neck_every
             if last_fit is not None and t - last_fit.t > NECK_HOLD:
                 last_fit = None
+            if last_fit is not None and any(wrist_x(lms, last_fit) < BEHIND_NUT_X for lms, _, _ in hands):
+                last_fit = None
             fit = manual or last_fit
-            hands = tracker.detect(rgb)
             if fit is not None and hands:
                 best = None
                 tap: list = []

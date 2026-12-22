@@ -169,6 +169,9 @@ Ulises vio notas que suenan en la canción pero que la mano, en el video, está 
 |---|---|---|---|
 | The «Stratocaster» Tone (84 s) | 383 | 379 | 11 |
 | Guthrie Govan, estudio (82 s) | 371 | 362 | 3 |
+| Cliffs of Dover en vivo | 1499 | 436 | 0 |
+
+En Cliffs of Dover, una primera versión iba a apartar 8 notas agudas (Mi5, Sol5) cerca de 2:10 que sí se tocan: el detector tomó el final del diapasón contra el cuerpo como cejuela y dio la cuadrícula al revés. Ahora un mástil se descarta en el cuadro en que una muñeca queda más allá de la cejuela, sobre el clavijero (x < −0,25 en el plano del mástil): con la numeración correcta las muñecas quedaron siempre en x ≥ 0,03, y con la invertida en −0,45 a −0,96.
 
 En The «Stratocaster» Tone todas las apartadas son Fa#2 o Sol#2 (solo se tocan en los trastes 2 y 4 de la 6.ª cuerda) con la mano entre los trastes 8 y 11; en Guthrie, notas graves (Sol#2 a Fa3) con la mano en los trastes 15 a 18. No hay referencia de lo que se tocó: es posible que algunas sean la octava baja de una nota que sí se toca, y por eso quedan en la lista de apartadas en vez de borrarse.
 
