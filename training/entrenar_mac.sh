@@ -31,8 +31,15 @@ echo "Espacio libre en $DATOS: ${libre} GB; pico ≈${pico} GB (${ya:-0} GB ya o
 [ "${libre:-0}" -ge "$falta" ] || { echo "No alcanza: hacen falta ${falta} GB libres. Usá DATOS=/otra/carpeta."; exit 1; }
 
 # 1) entorno
+# onnxruntime/basic-pitch necesitan Python 3.11 (el python3 del sistema puede ser más nuevo y no tener ruedas)
 if [ ! -d .venv ]; then
-  python3.11 -m venv .venv 2>/dev/null || python3 -m venv .venv
+  if command -v python3.11 >/dev/null; then
+    python3.11 -m venv .venv
+  elif command -v uv >/dev/null; then
+    uv venv -p 3.11 .venv && .venv/bin/python -m ensurepip -q
+  else
+    echo "Hace falta Python 3.11: brew install python@3.11  (o instalá uv: brew install uv)"; exit 1
+  fi
 fi
 . .venv/bin/activate
 pip install -q --upgrade pip
