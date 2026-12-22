@@ -81,7 +81,7 @@ def level_dir(src: Path, lv: int) -> Path:
     return src / REAL_DIRS.get(lv, f"nivel{lv}")
 
 
-def build(src: Path, dst: Path, workdir: Path, levels=range(0, 12)):
+def build(src: Path, dst: Path, workdir: Path, levels=range(0, 12), hop: float = 1.5):
     import onnxruntime as ort
 
     fe, _, _ = split(workdir)
@@ -99,7 +99,7 @@ def build(src: Path, dst: Path, workdir: Path, levels=range(0, 12)):
             if audio.ndim > 1:
                 audio = audio.mean(axis=1)
             ref = json.loads(wav.with_suffix(".json").read_text())
-            for st, w in windows(audio):
+            for st, w in windows(audio, hop):
                 items.append((w, targets(ref["notes"], st, not ref.get("noContour"))))
         n = len(items)
         feat = np.lib.format.open_memmap(dst / f"nivel{lv}_feat.npy", "w+", np.float16, (n, 8, N_FRAMES, 264))
@@ -122,5 +122,6 @@ if __name__ == "__main__":
     ap.add_argument("dst", type=Path)
     ap.add_argument("--work", type=Path, default=Path("work"))
     ap.add_argument("--levels", default="", help="solo estos niveles, p. ej. 8,10")
+    ap.add_argument("--hop", type=float, default=1.5, help="segundos entre ventanas de 2 s (2.0 = sin solapar, ocupa 25 %% menos)")
     a = ap.parse_args()
-    build(a.src, a.dst, a.work, [int(x) for x in a.levels.split(",")] if a.levels else range(0, 12))
+    build(a.src, a.dst, a.work, [int(x) for x in a.levels.split(",")] if a.levels else range(0, 12), a.hop)

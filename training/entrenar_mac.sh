@@ -7,20 +7,28 @@
 # Nada de esto se sube a ningún lado: queda en $DATOS y $MODELOS.
 #
 # Uso (desde la raíz del repo):   bash training/entrenar_mac.sh
-# Variables: DATOS (≈45 GB libres), MODELOS, PASOS (20000), LOTE (32), COPIAS (2)
+# Variables: DATOS, MODELOS, PASOS (20000), LOTE (32), COPIAS (1), SINT (120 clips sintéticos por nivel),
+#            HOP (2.0 s entre ventanas). Espacio en el pico: ≈28 GB con COPIAS=1, ≈37 GB con COPIAS=2,
+#            y el script exige además 10 GB libres de margen. Los .zip y el audio de entrenamiento se borran
+#            en cuanto dejan de hacer falta.
 set -euo pipefail
 cd "$(dirname "$0")"
 DATOS=${DATOS:-$HOME/InstantTabs-datos}
 MODELOS=${MODELOS:-$HOME/InstantTabs-modelos}
 PASOS=${PASOS:-20000}
 LOTE=${LOTE:-32}
-COPIAS=${COPIAS:-2}
+COPIAS=${COPIAS:-1}
+SINT=${SINT:-120}
+HOP=${HOP:-2.0}
 DL=$DATOS/descargas
 mkdir -p "$DL" "$MODELOS"
 
+pico=$((28 + 9 * (COPIAS - 1)))
+ya=$(du -sg "$DATOS" 2>/dev/null | awk '{print $1}')
 libre=$(df -g "$DATOS" | awk 'NR==2{print $4}')
-echo "Espacio libre en $DATOS: ${libre} GB (hacen falta ≈45)"
-[ "${libre:-0}" -ge 45 ] || { echo "No alcanza el espacio. Usá DATOS=/otra/carpeta o COPIAS=1."; exit 1; }
+falta=$((pico + 10 - ${ya:-0}))
+echo "Espacio libre en $DATOS: ${libre} GB; pico ≈${pico} GB (${ya:-0} GB ya ocupados por corridas anteriores) + 10 GB de margen"
+[ "${libre:-0}" -ge "$falta" ] || { echo "No alcanza: hacen falta ${falta} GB libres. Usá DATOS=/otra/carpeta."; exit 1; }
 
 # 1) entorno
 if [ ! -d .venv ]; then
@@ -33,8 +41,8 @@ pip install -q -r /tmp/it_req.txt "setuptools<81" scikit-learn
 pip install -q --no-deps basic-pitch==0.4.0
 python -c "import torch; print('torch', torch.__version__, 'MPS', torch.backends.mps.is_available())"
 
-# 2) descargas (zenodo, CC BY 4.0)
-python - "$DL" <<'PY'
+# 2) descargas (zenodo, CC BY 4.0); se saltean si los datos ya se convirtieron
+[ -f "$DATOS/datos/.convertidos" ] || python - "$DL" <<'PY'
 import json, os, subprocess, sys, urllib.request
 dl = sys.argv[1]
 want = {"3371780": ["annotation.zip", "audio_mono-mic.zip", "audio_mono-pickup_mix.zip"],
@@ -68,7 +76,7 @@ if [ ! -f "$D/.convertidos" ]; then
   python -m itrain.realdata gtechs "$DL/gt12" "$D"
   python -m itrain.realdata gtechs "$DL/gt3" "$D"
   python -m itrain.realdata egset "$DL/egset" "$D"
-  python -m itrain.dataset "$D" --split train --per-level 250
+  python -m itrain.dataset "$D" --split train --per-level "$SINT"
   python -m itrain.dataset "$D" --split val --per-level 25
   mkdir -p "$D/limpios"
   for s in train val test; do
@@ -90,11 +98,16 @@ if [ ! -f "$D/.convertidos" ]; then
   mkdir -p "$D/val_real"
   for f in guitarset gs_elec gtechs_amp gtechs_elec lead_mix; do cp -R "$D/val/$f" "$D/val_real/$f"; done
   touch "$D/.convertidos"
+  rm -rf "$DL/gs" "$DL/gtechs" "$DL/gt12" "$DL/gt3" "$DL/egset"   # ya convertidos: libera ≈3,3 GB
 fi
 
 # 4) rasgos (frontal fijo de Basic Pitch)
-[ -f "$D/feat_val/nivel11_feat.npy" ] || python -m itrain.features "$D/val" "$D/feat_val" --work "$D/work"
-[ -f "$D/feat_train/nivel11_feat.npy" ] || python -m itrain.features "$D/train" "$D/feat_train" --work "$D/work"
+[ -f "$D/feat_val/.listo" ] || { python -m itrain.features "$D/val" "$D/feat_val" --work "$D/work" --hop "$HOP" && touch "$D/feat_val/.listo"; }
+if [ ! -f "$D/feat_train/.listo" ]; then
+  python -m itrain.features "$D/train" "$D/feat_train" --work "$D/work" --hop "$HOP" && touch "$D/feat_train/.listo"
+  # el audio de entrenamiento ya no hace falta (validación y prueba se quedan para calibrar y medir)
+  rm -rf "$D/train" "$D/limpios/gs_pickup_train" "$D/limpios/gtechs_di_train"
+fi
 
 # 5) entrenamiento (refinador XL; 70 % de cada lote es audio real, la guitarra principal pesa más)
 OUT=$MODELOS/xl1
