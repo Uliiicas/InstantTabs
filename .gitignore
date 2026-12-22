@@ -16,3 +16,4 @@ training/modelos/
 training/work/
 engine/models/hand_landmarker.task
 app/e2e/.fixtures/*.mp4
+*.tsbuildinfo
