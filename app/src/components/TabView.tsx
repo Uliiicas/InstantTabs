@@ -1,7 +1,20 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { NoteEvent, Phrase, Settings, Timing } from "../types";
 import type { Player } from "../lib/player";
-import { noteName, TECH_SYMBOL } from "../lib/music";
+import { noteName } from "../lib/music";
+import {
+  BEND_ARROW_PX,
+  bendText,
+  hasTech,
+  isBend,
+  isUnassigned,
+  labelWidth,
+  layoutTab,
+  noteLabel,
+  wavePath,
+  type TabColumn,
+  type TabLayout,
+} from "../lib/tabLayout";
 
 interface Props {
   notes: NoteEvent[];
@@ -16,8 +29,13 @@ interface Props {
   diff?: { added: Set<string>; fingering: Set<string> };
 }
 
-const H_TOP = 34;
+/** Altura de las puntas de flecha de los bends: por encima de la 1ª cuerda y fuera de las demás notas. */
+const BEND_Y = 27;
+const H_TOP = 60;
 const GAP = 30;
+const GUTTER = 38;
+/** Las notas más cortas no llevan línea de duración: en un pasaje rápido serían solo ruido entre los números. */
+const SUSTAIN_MIN_S = 0.25;
 const CURSOR_FRAC = 0.3;
 
 /** Tablatura desplazable bajo un cursor fijo. El desplazamiento y el resaltado se aplican
@@ -26,7 +44,7 @@ export const TabView = memo(function TabView(props: Props) {
   const { notes, phrases, currentPhrase, timing, settings, player, selectedId, onSelect, zoom, diff } = props;
   const nStr = settings.tuning.length;
   const hasUnassigned = notes.some((n) => n.string == null);
-  const height = H_TOP + (nStr - 1) * GAP + (hasUnassigned ? 50 : 30);
+  const height = H_TOP + (nStr - 1) * GAP + (hasUnassigned ? 58 : 34);
   const pxs = 170 * zoom; // píxeles por segundo
   const offset = settings.tabOffsetMs / 1000;
   const content = useRef<SVGGElement>(null);
@@ -45,26 +63,32 @@ export const TabView = memo(function TabView(props: Props) {
   const phraseIds = useMemo(() => new Set(phrase?.noteIds ?? []), [phrase]);
 
   const sy = (s: number) => H_TOP + (s - 1) * GAP;
-  const tx = (t: number) => t * pxs;
 
   // Compases y pulsos en el intervalo de las notas
   const grid = useMemo(() => {
-    if (!notes.length) return { bars: [] as number[], beats: [] as number[] };
+    if (!notes.length) return { bars: [] as { t: number; num: number }[], beats: [] as number[] };
     const period = 60 / timing.bpm;
     const t0 = Math.min(...notes.map((n) => n.t)) - 4 * period;
     const t1 = Math.max(...notes.map((n) => n.t + n.dur)) + 4 * period;
-    const bars: number[] = [];
+    const bars: { t: number; num: number }[] = [];
     const beats: number[] = [];
     const k0 = Math.floor((t0 - timing.firstBeatSec) / period);
     const k1 = Math.ceil((t1 - timing.firstBeatSec) / period);
     if (k1 - k0 > 20000) return { bars, beats };
     for (let k = k0; k <= k1; k++) {
       const t = timing.firstBeatSec + k * period - offset;
-      if (((k % timing.beatsPerBar) + timing.beatsPerBar) % timing.beatsPerBar === 0) bars.push(t);
+      if (((k % timing.beatsPerBar) + timing.beatsPerBar) % timing.beatsPerBar === 0) bars.push({ t, num: k / timing.beatsPerBar + 1 });
       else beats.push(t);
     }
     return { bars, beats };
   }, [notes, timing, offset]);
+
+  // La posición se calcula en el reloj de las notas; el desfase de la tab solo cambia a qué hora se lee.
+  const layout = useMemo(
+    () => layoutTab(notes, grid.bars.map((b) => b.t - offset), pxs, zoom),
+    [notes, grid, offset, pxs, zoom],
+  );
+  const tx = (t: number) => layout.xAt(t - offset);
 
   // Silencios: huecos de al menos un pulso dentro de una frase
   const rests = useMemo(() => {
@@ -87,7 +111,7 @@ export const TabView = memo(function TabView(props: Props) {
   useEffect(() => {
     const apply = (t: number) => {
       if (content.current) {
-        const x = VIEW_W * CURSOR_FRAC - tx(t);
+        const x = VIEW_W * CURSOR_FRAC - layout.xAt(t - offset);
         content.current.setAttribute("transform", `translate(${x.toFixed(2)},0)`);
       }
       const now = new Set<string>();
@@ -109,7 +133,7 @@ export const TabView = memo(function TabView(props: Props) {
     };
     apply(player.time);
     return player.on(apply);
-  }, [notes, offset, player, pxs, VIEW_W]);
+  }, [notes, offset, player, layout, VIEW_W]);
 
   return (
     <div className="tabwrap" data-testid="tab" ref={wrap}>
@@ -117,15 +141,21 @@ export const TabView = memo(function TabView(props: Props) {
         {Array.from({ length: nStr }, (_, i) => (
           <line key={i} x1={0} x2={VIEW_W} y1={sy(i + 1)} y2={sy(i + 1)} stroke="#33415f" strokeWidth={1.2} />
         ))}
-        <text x={6} y={sy(1) + ((nStr - 1) * GAP) / 2} fill="#5d6b88" fontSize={11} fontWeight={700} dominantBaseline="central">
-          TAB
-        </text>
+        {/* Debajo de los números, para no taparlos justo cuando suenan */}
+        <line x1={VIEW_W * CURSOR_FRAC} x2={VIEW_W * CURSOR_FRAC} y1={8} y2={height - 8} stroke="#22d3ee" strokeWidth={2.5} pointerEvents="none" />
         <g ref={content}>
           {grid.beats.map((t) => (
-            <line key={`b${t}`} x1={tx(t)} x2={tx(t)} y1={sy(1)} y2={sy(nStr)} stroke="#1f2a44" strokeWidth={1} />
+            <line key={`b${t}`} x1={tx(t)} x2={tx(t)} y1={sy(nStr) + 8} y2={sy(nStr) + 13} stroke="#4a5876" strokeWidth={1.4} />
           ))}
-          {grid.bars.map((t) => (
-            <line key={`B${t}`} x1={tx(t)} x2={tx(t)} y1={sy(1)} y2={sy(nStr)} stroke="#6c7a98" strokeWidth={1.6} />
+          {grid.bars.map((b, i) => (
+            <g key={`B${b.t}`} data-kind="bar">
+              <line x1={layout.bars[i]} x2={layout.bars[i]} y1={sy(1)} y2={sy(nStr)} stroke="#6c7a98" strokeWidth={1.4} />
+              {b.num > 0 && (
+                <text className="tab-barnum" x={layout.bars[i]} y={sy(nStr) + 16}>
+                  {b.num}
+                </text>
+              )}
+            </g>
           ))}
           {rests.map((r) => {
             const x = tx(r.t + r.dur / 2 + offset);
@@ -142,16 +172,18 @@ export const TabView = memo(function TabView(props: Props) {
             );
           })}
           {notes.map((n) => {
-            const unassigned = n.string == null || n.fret == null;
-            const x = tx(n.t + offset);
+            const unassigned = isUnassigned(n);
+            const ci = layout.columnOf.get(n.id)!;
+            const x = layout.columns[ci].x;
             // Notas sin cuerda (fuera de rango o sin cuerda libre): fila aparte bajo la tab, editables.
-            const y = unassigned ? sy(nStr) + 22 : sy(n.string!);
-            const label = unassigned ? `?${noteName(n.midi)}` : String(n.fret);
-            const w = 14 + 8 * label.length;
+            const y = unassigned ? sy(nStr) + 38 : sy(n.string!);
+            const w = labelWidth(n);
             const est = !n.edited && n.confidence < 0.6;
-            const sym = n.techniques.map((t) => TECH_SYMBOL[t.type] ?? "").join("");
+            const bend = isBend(n);
+            const end = sustainEnd(n, ci, layout);
             const cls = [
               "tab-note",
+              bend ? "bend" : "",
               est || unassigned ? "est" : "",
               phrase && !phraseIds.has(n.id) ? "dim" : "",
               selectedId === n.id ? "sel" : "",
@@ -167,7 +199,7 @@ export const TabView = memo(function TabView(props: Props) {
                   }}
                   className="tab-sustain"
                   x1={x + w / 2}
-                  x2={Math.max(x + w / 2, x + tx(n.dur) - 2)}
+                  x2={bend || n.dur < SUSTAIN_MIN_S ? x + w / 2 : Math.max(x + w / 2, end)}
                   y1={y}
                   y2={y}
                 />
@@ -189,24 +221,103 @@ export const TabView = memo(function TabView(props: Props) {
                   <title>
                     {`${unassigned ? `${noteName(n.midi)} sin cuerda asignada (${n.outOfRange ? "fuera de rango" : "no cabe en una cuerda libre"})` : `Cuerda ${n.string}, traste ${n.fret}`} · confianza ${(n.confidence * 100).toFixed(0)} % · digitación ${(n.fingeringConfidence * 100).toFixed(0)} %${n.edited ? " · editada" : " · estimada"}`}
                   </title>
+                  <Techniques n={n} x={x} y={y} w={w} end={end} ci={ci} layout={layout} />
                   <rect x={x - w / 2} y={y - 11} width={w} height={22} rx={6} />
                   <text x={x} y={y}>
-                    {label}
+                    {noteLabel(n)}
                   </text>
-                  {sym && (
-                    <text className="tech" x={x + w / 2 + 2} y={y - 14} textAnchor="start">
-                      {sym}
-                      {n.techniques.find((t) => t.type === "bend")?.cents ? ` ${(n.techniques.find((t) => t.type === "bend")!.cents! / 100).toString()}` : ""}
-                    </text>
-                  )}
                   {n.edited && <circle className="edited" cx={x - w / 2} cy={y - 11} r={3} />}
                 </g>
               </g>
             );
           })}
         </g>
-        <line x1={VIEW_W * CURSOR_FRAC} x2={VIEW_W * CURSOR_FRAC} y1={8} y2={height - 8} stroke="#22d3ee" strokeWidth={2.5} pointerEvents="none" />
+        <rect x={0} y={0} width={GUTTER} height={height} fill="#0b1222" />
+        <line x1={GUTTER} x2={GUTTER} y1={sy(1)} y2={sy(nStr)} stroke="#6c7a98" strokeWidth={1.4} />
+        <text x={GUTTER / 2} y={sy(1) + ((nStr - 1) * GAP) / 2} fill="#8c98ac" fontSize={11} fontWeight={700} textAnchor="middle" dominantBaseline="central">
+          TAB
+        </text>
       </svg>
     </div>
   );
 });
+
+/** Hasta dónde se dibuja que la nota sigue sonando: su final, o la siguiente nota que usaría ese lugar. */
+function sustainEnd(n: NoteEvent, ci: number, { columns, xAt }: TabLayout): number {
+  const bend = isBend(n);
+  let end = xAt(n.t + n.dur) - 2;
+  for (let i = ci + 1; i < columns.length && columns[i].left < end + 6; i++) {
+    // El bend se sostiene arriba, donde también van las flechas de las demás cuerdas.
+    if (bend || columns[i].notes.some((m) => m.string === n.string)) end = columns[i].left - 6;
+  }
+  return end;
+}
+
+/** Nota de la que sale un ligado: la que indicó el motor o la anterior en esa cuerda. */
+function legatoColumn(n: NoteEvent, ci: number, layout: TabLayout): { col: TabColumn; from: NoteEvent } | null {
+  const marked = n.legatoFrom ? layout.columnOf.get(n.legatoFrom) : undefined;
+  for (let i = marked ?? ci - 1; i >= 0 && i < ci && n.t - layout.columns[i].t < 1.5; i--) {
+    const from = layout.columns[i].notes.find((m) => m.string === n.string);
+    if (from) return { col: layout.columns[i], from };
+  }
+  return null;
+}
+
+/** Signos de las técnicas. Solo el bend sube con una flecha hasta lo alto de la tablatura y va en ámbar;
+ * los demás se quedan junto a su nota. */
+function Techniques({ n, x, y, w, end, ci, layout }: { n: NoteEvent; x: number; y: number; w: number; end: number; ci: number; layout: TabLayout }) {
+  if (!n.techniques.length) return null;
+  const r = x + w / 2;
+  const bend = isBend(n);
+  const tip = r + BEND_ARROW_PX;
+  const release = hasTech(n, "release");
+  const text = bend ? bendText(n) : "";
+  const holdFrom = tip + Math.max(text.length * 3.4, release ? 20 : 0) + 4;
+  const slide = hasTech(n, "slide_up") ? 1 : hasTech(n, "slide_down") ? -1 : 0;
+  const legato = hasTech(n, "hammer") ? "h" : hasTech(n, "pull") ? "p" : "";
+  const src = legato ? legatoColumn(n, ci, layout) : null;
+  const l = x - w / 2;
+  const x0 = src ? src.col.x + labelWidth(src.from) / 2 - 3 : l - 14;
+  return (
+    <>
+      {bend && (
+        <g className="tab-bend" data-kind="bend">
+          {hasTech(n, "bend") ? (
+            <path d={`M${r + 1} ${y}Q${tip} ${y} ${tip} ${BEND_Y + 7}`} />
+          ) : (
+            <path d={`M${x} ${y - 11}V${BEND_Y}H${tip}`} strokeDasharray="3 3" />
+          )}
+          {hasTech(n, "bend") && <path className="head" d={`M${tip} ${BEND_Y}l-5 9h10z`} />}
+          {release && (
+            <>
+              <path d={`M${tip} ${BEND_Y + 1}Q${tip + 16} ${BEND_Y + 1} ${tip + 16} ${y - 9}`} />
+              <path className="head" d={`M${tip + 16} ${y - 2}l-5 -9h10z`} />
+            </>
+          )}
+          <text x={tip} y={BEND_Y - 12}>
+            {text}
+          </text>
+          {!release && !hasTech(n, "vibrato") && end > holdFrom + 24 && (
+            <path d={`M${holdFrom} ${BEND_Y - 12}H${end}`} strokeDasharray="4 4" opacity={0.7} />
+          )}
+        </g>
+      )}
+      {hasTech(n, "vibrato") && (
+        <path
+          className="tab-tech"
+          data-kind="vibrato"
+          d={bend ? wavePath(holdFrom, Math.max(end, holdFrom + 18), BEND_Y - 12) : wavePath(r + 1, Math.max(end, r + 20), y - 13)}
+        />
+      )}
+      {slide !== 0 && <path className="tab-tech" data-kind="slide" d={`M${l - 15} ${y + 7 * slide}L${l - 3} ${y - 7 * slide}`} />}
+      {legato && (
+        <g data-kind="legato">
+          <path className="tab-tech" d={`M${x0} ${y - 11}Q${(x0 + l + 3) / 2} ${y - 20} ${l + 3} ${y - 11}`} />
+          <text className="tech" x={(x0 + l + 3) / 2} y={y - 22}>
+            {legato}
+          </text>
+        </g>
+      )}
+    </>
+  );
+}

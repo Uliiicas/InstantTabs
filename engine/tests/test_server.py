@@ -193,3 +193,37 @@ def test_recalcular_frase(client, fixtures_dir):
     j = wait(client, job["id"])
     assert j["state"] == "done" and j["result"]["notes"]
     assert all(ph["start"] - 0.06 <= n["t"] <= ph["end"] + 0.06 for n in j["result"]["notes"])
+
+
+def test_health_cors_pages(client):
+    """La demo de Pages puede comprobar si el motor está abierto, pero nada más."""
+    pages = {"Origin": "https://uliiicas.github.io"}
+    r = client.get("/api/health", headers=pages)
+    assert r.headers.get("access-control-allow-origin") == "https://uliiicas.github.io"
+    r = client.get("/api/projects", headers=pages)
+    assert "access-control-allow-origin" not in r.headers
+    r = client.get("/api/health", headers={"Origin": "https://otro.example"})
+    assert "access-control-allow-origin" not in r.headers
+
+
+def test_borrar_y_restaurar_proyecto(client, fixtures_dir):
+    m = upload(client, fixtures_dir / "riff_am.wav").json()
+    pid = analyze(client, m["id"])["result"]["projectId"]
+    otro = analyze(client, m["id"])["result"]["projectId"]
+
+    def ids():
+        return {p["id"] for p in client.get("/api/projects").json()}
+
+    original = client.get(f"/api/projects/{pid}").json()
+    assert client.delete(f"/api/projects/{pid}").status_code == 200
+    assert ids() == {otro}
+    assert client.get(f"/api/projects/{pid}").status_code == 404
+    assert client.delete(f"/api/projects/{pid}").status_code == 404
+    # El otro proyecto usa el mismo medio y sigue funcionando
+    assert not client.get(f"/api/projects/{otro}").json()["media"]["missing"]
+    assert client.get(m["url"]).status_code == 200
+    assert client.post(f"/api/projects/{pid}/restore").status_code == 200
+    assert ids() == {pid, otro}
+    assert client.get(f"/api/projects/{pid}").json() == original
+    assert client.post(f"/api/projects/{pid}/restore").status_code == 404
+    assert client.delete("/api/projects/p_no-valido").status_code == 404

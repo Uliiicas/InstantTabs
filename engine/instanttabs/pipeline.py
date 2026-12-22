@@ -14,7 +14,7 @@ from typing import Callable
 
 import numpy as np
 
-from . import ENGINE_VERSION, analysis, fingering, media, transcribe
+from . import ENGINE_VERSION, analysis, fingering, harmonics, media, repeats, transcribe
 from .errors import EngineError
 
 DEFAULT_PARAMS = {
@@ -27,6 +27,7 @@ DEFAULT_PARAMS = {
     "onsetThreshold": None,  # None = valor calibrado del modelo (transcribe.model_config)
     "frameThreshold": None,
     "useStem": False,        # usar pista de guitarra separada si existe
+    "ignoreRepeats": True,   # apartar ecos de delay, repeticiones de looper y armónicos
 }
 
 
@@ -73,6 +74,7 @@ def normalize_params(p: dict | None) -> dict:
     out["onsetThreshold"] = _num(out["onsetThreshold"], "sensibilidad de ataques", 0.05, 0.95)
     out["frameThreshold"] = _num(out["frameThreshold"], "umbral de notas", 0.05, 0.95)
     out["useStem"] = bool(out["useStem"])
+    out["ignoreRepeats"] = bool(out["ignoreRepeats"])
     return out
 
 
@@ -135,6 +137,17 @@ def analyze(path: Path, params: dict | None = None, *, media_sha: str | None = N
     cfg = transcribe.model_config()
     raw = transcribe.notes_from_output(output, p["onsetThreshold"], p["frameThreshold"], min_note_ms=cfg["minNoteMs"])
     raw = analysis.gate_notes(raw, audio, transcribe.SAMPLE_RATE, min_conf=cfg["gateMinConfidence"])
+    ignored: dict = {"delay": None, "loop": None, "harmonics": 0, "notes": []}
+    if p["ignoreRepeats"]:
+        prog("transcribe", 1.0, "Buscando ecos de delay, loops y armónicos")
+        raw, rep = repeats.split_repeats(raw, audio, transcribe.SAMPLE_RATE)
+        raw, harm = harmonics.split_harmonics(raw)
+        ignored.update(rep.to_json())
+        ignored["harmonics"] = len(harm)
+        for reason, lst in (("delay", rep.echoes), ("loop", rep.looped), ("harmonic", harm)):
+            ignored["notes"] += [{"t": round(n.start + offset, 4), "dur": round(n.end - n.start, 4), "midi": int(n.midi),
+                                  "reason": reason} for n in lst]
+        ignored["notes"].sort(key=lambda x: (x["t"], x["midi"]))
     if cancel and cancel():
         raise EngineError("cancelled", "Análisis cancelado.")
 
@@ -172,6 +185,14 @@ def analyze(path: Path, params: dict | None = None, *, media_sha: str | None = N
         warnings.append("No se detectaron notas: el fragmento parece silencio o ruido.")
     if p["mode"] == "band" and audio_path is None:
         warnings.append("Modo banda sin pista separada: la transcripción puede incluir notas de otros instrumentos.")
+    if ignored["delay"]:
+        warnings.append(f"Se apartaron {ignored['delay']['ignored']} notas que son ecos de delay "
+                        f"(retardo {ignored['delay']['lagSec']:.2f} s): suenan, pero no se tocan.")
+    if ignored["loop"]:
+        warnings.append(f"Se apartaron {ignored['loop']['ignored']} notas repetidas por un looper "
+                        f"(vuelta de {ignored['loop']['periodSec']:.1f} s).")
+    if ignored["harmonics"]:
+        warnings.append(f"Se apartaron {ignored['harmonics']} armónicos que parecían notas aparte.")
     if any(e.get("outOfRange") for e in events):
         warnings.append("Hay notas fuera del rango del instrumento con esta afinación y cejilla.")
     if any(e.get("unplayable") for e in events):
@@ -190,6 +211,7 @@ def analyze(path: Path, params: dict | None = None, *, media_sha: str | None = N
         "key": global_key,
         "notes": events,
         "phrases": phrases,
+        "ignoredNotes": ignored,
         "warnings": warnings,
     }
     if cache_dir:

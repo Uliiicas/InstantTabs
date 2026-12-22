@@ -25,6 +25,20 @@ from .jobs import JobManager, scaled
 app = FastAPI(title="InstantTabs", version=ENGINE_VERSION)
 app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
                    allow_methods=["*"], allow_headers=["*"])
+# La demo de GitHub Pages solo puede preguntar si el motor está abierto (GET /api/health) para
+# ofrecer «Abrir en la app de tu Mac». Ninguna otra ruta queda expuesta a ese origen.
+PAGES_ORIGIN = "https://uliiicas.github.io"
+
+
+@app.middleware("http")
+async def pages_health_cors(req: Request, call_next):
+    resp = await call_next(req)
+    if req.url.path == "/api/health" and req.method == "GET" and req.headers.get("origin") == PAGES_ORIGIN:
+        resp.headers["Access-Control-Allow-Origin"] = PAGES_ORIGIN
+        resp.headers["Vary"] = "Origin"
+    return resp
+
+
 jobs = JobManager(workers=1)
 MAX_UPLOAD = 4 * 1024 ** 3
 
@@ -282,6 +296,18 @@ async def put_project(project_id: str, req: Request):
     body = store.migrate(body)
     body["media"].pop("missing", None)
     return {"ok": True, "updatedAt": store.save_project(body)["updatedAt"]}
+
+
+@app.delete("/api/projects/{project_id}")
+def delete_project(project_id: str):
+    store.delete_project(project_id)
+    return {"ok": True}
+
+
+@app.post("/api/projects/{project_id}/restore")
+def restore_project(project_id: str):
+    store.restore_project(project_id)
+    return {"ok": True}
 
 
 @app.post("/api/projects/import")

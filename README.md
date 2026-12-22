@@ -10,6 +10,8 @@ Todo se procesa en tu equipo: sin cuentas, sin suscripción y sin servicios exte
 
 Hay una demo en GitHub Pages: https://uliiicas.github.io/InstantTabs/ . Muestra la interfaz de práctica (video, tablatura, mástil, bucles, velocidad, metrónomo, edición) con dos ejemplos de `samples/` ya analizados por el motor. Las ediciones se guardan en tu navegador. Analizar enlaces de YouTube o archivos propios, y exportar PDF, MIDI, MusicXML o video, necesita la app local, porque el motor corre en Python en tu equipo.
 
+Si pegas un enlace de YouTube en la demo, se abre en la app de tu Mac (tiene que estar abierta, con el lanzador o `./iniciar.sh`) y empieza a descargarse ahí. En Chrome y Firefox la demo comprueba antes si la app está abierta (Chrome pide permiso de «acceso a la red local» la primera vez). Safari no deja que una página https consulte `http://127.0.0.1`, así que ahí la demo muestra el botón «Abrir en la app de mi Mac» sin poder comprobarlo. El motor solo responde a la demo la pregunta «¿estás abierto?» (`GET /api/health`, origen `https://uliiicas.github.io`); el resto de la API no queda expuesto.
+
 La demo se publica sola con `.github/workflows/pages.yml` en cada cambio de `main`. Para regenerar los ejemplos: `PYTHONPATH=engine python scripts/generar_demo.py`; para construirla a mano: `scripts/construir_pages.sh`.
 
 ## Requisitos (macOS)

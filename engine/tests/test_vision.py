@@ -20,6 +20,13 @@ pytestmark = pytest.mark.skipif(not vision.status()["ok"], reason="Visión no in
 SETTINGS = {"tuning": [40, 45, 50, 55, 59, 64], "capo": 0, "frets": 24, "trimStart": 0.0, "trimEnd": None}
 
 
+@pytest.fixture(autouse=True)
+def _detector_opencv(monkeypatch):
+    """Los videos sintéticos prueban el detector geométrico (OpenCV); el modelo aprendido
+    (``neck_seg.onnx``) se prueba aparte en ``test_neck_learned``."""
+    monkeypatch.setenv("INSTANTTABS_NECK_MODEL", "none")
+
+
 @pytest.fixture(scope="session")
 def videos(tmp_path_factory):
     from instanttabs.vision_fixtures import render_video

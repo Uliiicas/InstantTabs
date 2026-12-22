@@ -34,6 +34,8 @@ from .errors import EngineError
 
 MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
 EDGE = 0.12      # distancia del borde del diapasón a la cuerda extrema (en unidades de plano)
+MAX_X = nm.fret_x(24.5)  # más allá del traste 24 ya es el cuerpo (mano que pulsa)
+NECK_HOLD = 1.0  # s que vale un mástil automático detectado en un cuadro clave
 TIPS = (8, 12, 16, 20)  # yemas: índice, medio, anular, meñique
 INLAYS = {3: "s", 5: "s", 7: "s", 9: "s", 12: "d", 15: "s", 17: "s", 19: "s", 21: "s"}
 
@@ -72,7 +74,10 @@ def status() -> dict:
         msg = "Faltan OpenCV o MediaPipe: instala engine/requirements-vision.txt (./iniciar.sh --vision)."
     elif mp is None:
         msg = "Falta el modelo de mano (engine/models/hand_landmarker.task): ./iniciar.sh --vision lo descarga."
-    return {"ok": ok, "detector": "MediaPipe Hand Landmarker + mástil OpenCV", "message": msg,
+    from . import neck_learned
+
+    neck = "modelo aprendido" if neck_learned.available() else "OpenCV"
+    return {"ok": ok, "detector": f"MediaPipe Hand Landmarker + mástil {neck}", "message": msg,
             "manualCalibration": True}
 
 
@@ -567,6 +572,32 @@ class HandObs:
     on_neck: bool
     score: float
     handedness: str
+    tap: list = field(default_factory=list)  # [[traste, cuerda], …] de la mano que pulsa si apoya en el diapasón
+
+
+def wrist_x(landmarks, fit: "NeckFit") -> float:
+    """Muñeca en el plano del mástil (``neck_model``): 0 = cejuela, 1 = puente, < 0 = clavijero."""
+    hinv = np.linalg.inv(fit.H)
+    return float(nm.apply(hinv, [[landmarks[0][0] * fit.width, landmarks[0][1] * fit.height]])[0][0])
+
+
+def wrist_fret(landmarks, fit: "NeckFit") -> float:
+    """Posición de la muñeca a lo largo del mástil, en trastes (puede pasar de 24: el cuerpo)."""
+    x = wrist_x(landmarks, fit)
+    return nm.x_to_fret(min(max(x, -0.5), 0.97)) if x > 0 else 0.0
+
+
+# Ninguna mano toca con la muñeca más allá de la cejuela, sobre el clavijero. Con la numeración
+# bien puesta, las muñecas quedaron siempre en x ≥ 0,03 (tres videos); cuando el final del
+# diapasón contra el cuerpo se tomó por la cejuela (Cliffs of Dover en vivo, 2:09), la mano que
+# pulsa quedó en x ≈ −0,45 a −0,96. Ese mástil se descarta en ese cuadro.
+BEHIND_NUT_X = -0.25
+
+
+# La muñeca de la mano que pisa queda debajo del mástil, a pocos trastes de las yemas; la de la
+# mano que pulsa queda sobre el cuerpo. Medido en tres videos (estudio y en vivo): muñeca de la
+# mano que pisa ≤ traste 18, de la que pulsa ≥ traste 25.
+PICK_WRIST_FRET = 22.0
 
 
 # Recortes (x0, y0, x1, y1 en fracción del cuadro) donde se vuelve a buscar la mano que pisa
@@ -662,7 +693,7 @@ def tips_on_neck(landmarks, fit: NeckFit, n_strings: int):
     on = 0
     for x, y in plane:
         s = nm.y_to_string(y, x, n_strings)
-        if -0.06 <= x <= 0.8 and -0.8 <= s <= n_strings + 1.8:
+        if -0.06 <= x <= MAX_X and -0.8 <= s <= n_strings + 1.8:
             res.append([round(nm.x_to_fret(max(x, -0.05)) if x > 0 else 0.0, 3), round(float(s), 3)])
             if 0.5 <= s <= n_strings + 0.5:
                 on += 1
@@ -683,9 +714,14 @@ class VisualTrack:
     calibration: bool = False
 
     def neck_at(self, t: float) -> NeckFit | None:
+        """Mástil del cuadro clave más cercano. Uno automático solo vale hasta ``NECK_HOLD``
+        segundos: tras un cambio de plano, un mástil viejo pondría la mano en otro traste."""
         if not self.necks:
             return None
-        return min(self.necks, key=lambda f: abs(f.t - t))
+        f = min(self.necks, key=lambda f: abs(f.t - t))
+        if f.source != "manual" and abs(f.t - t) > NECK_HOLD:
+            return None
+        return f
 
     def to_json(self) -> dict:
         return {
@@ -696,7 +732,7 @@ class VisualTrack:
             "necks": [{"t": round(f.t, 3), "H": f.normalized(), "confidence": round(f.confidence, 2),
                        "frets": f.frets, "nut": f.nut, "source": f.source} for f in self.necks],
             "hands": [{"t": round(o.t, 3), "tips": [[round(a, 4), round(b, 4)] for a, b in o.tips_img],
-                       "neck": o.tips_neck, "onNeck": o.on_neck} for o in self.hands],
+                       "neck": o.tips_neck, "onNeck": o.on_neck, "tap": o.tap} for o in self.hands],
         }
 
 
@@ -710,7 +746,8 @@ class VisualTrack:
             tr.necks.append(NeckFit(hm / hm[2, 2], 0.0, int(f.get("frets", 0)), bool(f.get("nut")), w, h,
                                     f.get("source", "auto"), float(f["t"])))
         for o in d.get("hands", []):
-            tr.hands.append(HandObs(float(o["t"]), o.get("tips", []), o.get("neck", []), bool(o.get("onNeck")), 1.0, ""))
+            tr.hands.append(HandObs(float(o["t"]), o.get("tips", []), o.get("neck", []), bool(o.get("onNeck")), 1.0, "",
+                                    o.get("tap", [])))
         return tr
 
 
@@ -756,23 +793,45 @@ def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n
                     hm = nm.from_calibration(calibration, n_strings, ww, hh)
                     manual = NeckFit(hm, 99.0, 0, True, ww, hh, "manual", start)
                     track.necks.append(manual)
+            hands = tracker.detect(rgb)
             if manual is None and t >= next_neck:
-                fit = detect_neck(rgb, last_fit, n_strings)
+                from . import neck_learned
+
+                if neck_learned.available():
+                    fit = neck_learned.detect(rgb, n_strings)
+                else:
+                    fit = detect_neck(rgb, last_fit, n_strings)
+                if fit is not None and any(wrist_x(lms, fit) < BEHIND_NUT_X for lms, _, _ in hands):
+                    fit = None  # numeración al revés: una mano «sobre el clavijero»
                 if fit is not None:
                     fit.t = t
                     track.necks.append(fit)
                     last_fit = fit
                 next_neck = t + neck_every
+            if last_fit is not None and t - last_fit.t > NECK_HOLD:
+                last_fit = None
+            if last_fit is not None and any(wrist_x(lms, last_fit) < BEHIND_NUT_X for lms, _, _ in hands):
+                last_fit = None
             fit = manual or last_fit
-            hands = tracker.detect(rgb)
             if fit is not None and hands:
                 best = None
+                tap: list = []
                 for lms, side, sc in hands:
                     tips, on = tips_on_neck(lms, fit, n_strings)
-                    n_on = sum(1 for x in tips if x is not None)
-                    cand = (on, n_on, HandObs(t, [lms[i] for i in TIPS], tips, on, sc, side))
+                    if wrist_fret(lms, fit) >= PICK_WRIST_FRET:
+                        # mano que pulsa: no es la que pisa, pero si toca el diapasón puede ser tapping
+                        tap += [x for x in tips if x is not None and 0.5 <= x[1] <= n_strings + 0.5]
+                        continue
+                    seen = [x[0] for x in tips if x is not None]
+                    # Con las dos manos sobre la guitarra, la que pisa es la más cercana a la
+                    # cejuela: la que pulsa queda sobre el cuerpo o los últimos trastes.
+                    near_nut = -float(np.median(seen)) if seen else -99.0
+                    cand = (on, near_nut, HandObs(t, [lms[i] for i in TIPS], tips, on, sc, side))
                     if best is None or cand[:2] > best[:2]:
                         best = cand
+                if best is None:
+                    best = (False, 0, HandObs(t, [], [None] * 4, False, 0.0, ""))
+                best[2].tap = tap
                 track.hands.append(best[2])
             else:
                 track.hands.append(HandObs(t, [], [None] * 4, False, 0.0, ""))
@@ -846,3 +905,35 @@ def candidate_costs(ev: dict, candidates: list[tuple[int, int]], n_strings: int,
         m = min(out.values())
         out = {k: v - m for k, v in out.items()}
     return out
+
+
+# ------------------------------------------------------------------ alcance de la mano
+
+REACH_SPAN = (2.0, 4.5)   # trastes que alcanza la mano: 2 por detrás del índice, 4,5 por delante del dedo más lejano
+REACH_TAP = 1.5           # una yema de la mano que pulsa sobre el diapasón alcanza ± 1,5 trastes (tapping)
+REACH_WINDOW = 0.25       # s alrededor del ataque: la mano puede estar llegando o yéndose
+
+
+def reach(track: VisualTrack, t: float, candidates: list[tuple[int, int]]) -> float | None:
+    """Cuántos trastes le faltan a la mano vista para poder tocar la nota en alguna de sus
+    posiciones (0 = alcanzable). ``None`` si no hay evidencia fiable: mástil dudoso, mano que
+    pisa vista en menos de dos cuadros, o una cuerda al aire posible (siempre alcanzable)."""
+    if any(f == 0 for _, f in candidates):
+        return 0.0
+    neck = track.neck_at(t)
+    if neck is None or neck.confidence < 0.5 or not candidates:
+        return None
+    obs = [o for o in track.hands if abs(o.t - (t + 0.03)) <= REACH_WINDOW]
+    fret_obs = [o for o in obs if o.on_neck and any(x is not None for x in o.tips_neck)]
+    if len(fret_obs) < 2 or not any(abs(o.t - (t + 0.03)) <= 0.12 for o in fret_obs):
+        return None
+    fs = [x[0] for o in fret_obs for x in o.tips_neck if x is not None]
+    lo, hi = min(fs) - REACH_SPAN[0], max(fs) + REACH_SPAN[1]
+    taps = [x[0] for o in obs for x in o.tap]
+    best = math.inf
+    for _, f in candidates:
+        d = max(0.0, lo - f, f - hi)
+        for x in taps:
+            d = min(d, max(0.0, abs(f - x) - REACH_TAP))
+        best = min(best, d)
+    return float(best)

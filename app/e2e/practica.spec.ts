@@ -55,6 +55,48 @@ test("el mismo evento activa la misma cuerda y traste en tablatura y mástil", a
   results.coincidenciaTabMastil = { notasComprobadas: checked };
 });
 
+test("un bend estira la cuerda hacia abajo en el mástil y al terminar vuelve a su sitio", async ({ page }) => {
+  await importAndAnalyze(page);
+  const n = await page.evaluate(() => {
+    const p = (window as any).__instanttabs.project();
+    return p.versions[p.activeVersion].notes.find((x: any) => x.techniques.some((t: any) => t.type === "bend"));
+  });
+  expect(n).toBeTruthy();
+  const line = page.locator(`[data-string-line="${n.string}"]`);
+  const dip = async (t: number) => {
+    await page.evaluate((x) => (window as any).__instanttabs.player.seek(x), t);
+    await page.waitForTimeout(150);
+    const m = ((await line.getAttribute("d")) ?? "").match(/^M\S+ (\S+)L\S+ ([\d.]+)L/);
+    return m ? +m[2] - +m[1] : 0;
+  };
+  expect(await dip(n.t + 0.03)).toBeLessThan(5);
+  await expect(page.locator(`[data-active-note="${n.id}"] [data-kind=finger]`)).toBeVisible();
+  expect(await dip(n.t + n.dur * 0.8)).toBeCloseTo(30, 0); // un tono = 2 semitonos × 15 px
+  expect(await dip(n.t - 0.1)).toBe(0);
+});
+
+test("vibrato y slide se mueven en el mástil mientras suena la nota", async ({ page }) => {
+  await importAndAnalyze(page);
+  const find = (type: string) =>
+    page.evaluate((k) => {
+      const p = (window as any).__instanttabs.project();
+      return p.versions[p.activeVersion].notes.find((x: any) => x.techniques.some((t: any) => t.type === k));
+    }, type);
+  const at = async (n: any, dt: number) => {
+    await page.evaluate((x) => (window as any).__instanttabs.player.seek(x), n.t + dt);
+    await page.waitForTimeout(150);
+    const tr = (await page.locator(`[data-active-note="${n.id}"] [data-part=finger]`).getAttribute("transform")) ?? "";
+    return tr.match(/-?[\d.]+/g)!.map(Number);
+  };
+  const vib = await find("vibrato");
+  const ys = [];
+  for (let i = 0; i < 6; i++) ys.push((await at(vib, 0.3 + i * 0.04))[1]);
+  expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(4);
+  const slide = await find("slide_up");
+  expect((await at(slide, 0.02))[0]).toBeLessThan(-20); // llega desde un traste más grave
+  expect((await at(slide, 0.4))[0]).toBeCloseTo(0, 5);
+});
+
 for (const rate of [1, 0.5]) {
   test(`desfase de la interfaz respecto al reloj del medio a ${rate}×`, async ({ page }) => {
     await importAndAnalyze(page);
@@ -225,4 +267,32 @@ test("modo audiovisual: la mano decide la posición en el mástil y se compara c
   await page.screenshot({ path: "e2e/.results/audiovisual.png" });
   results.audiovisual = { resumen: active.visualSummary };
   expect(errors).toEqual([]);
+});
+
+test("borrar una canción o todas desde el inicio, con deshacer", async ({ page }) => {
+  await importAndAnalyze(page);
+  await importAndAnalyze(page);
+  await page.goto("/");
+  const songs = page.locator(".song");
+  await expect(songs.nth(1)).toBeVisible();
+  const total = await songs.count();
+
+  await songs.first().getByRole("button", { name: /^Borrar/ }).click();
+  await expect(songs).toHaveCount(total - 1);
+  await expect(page.getByTestId("deleted")).toContainText("Se borró «");
+  await page.reload();
+  await expect(songs).toHaveCount(total - 1);
+
+  await importAndAnalyze(page);
+  await page.goto("/");
+  await expect(songs).toHaveCount(total);
+  await page.click("text=Borrar todas…");
+  await page.click("text=Cancelar");
+  await expect(songs).toHaveCount(total);
+  await page.click("text=Borrar todas…");
+  await page.click("text=Sí, borrar todas");
+  await expect(songs).toHaveCount(0);
+  await page.click("text=Deshacer");
+  await expect(songs).toHaveCount(total);
+  await expect(page.getByTestId("deleted")).toHaveCount(0);
 });

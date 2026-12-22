@@ -10,6 +10,7 @@ export interface Technique {
   cents?: number;
   at?: number;
   rateHz?: number;
+  fromMidi?: number;
   into?: boolean;
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, DEMO, DEMO_MESSAGE, pollJob } from "../api";
+import { api, ApiError, DEMO, DEMO_MESSAGE, localAppUrl, pollJob, probeLocalApp, takeLinkFromQuery } from "../api";
 import type { Health, Job } from "../types";
 import { formatTime } from "../lib/music";
 
@@ -15,8 +15,16 @@ export function Home({ onMedia, onOpenProject }: Props) {
   const [error, setError] = useState<ApiError | null>(null);
   const [over, setOver] = useState(false);
   const [recent, setRecent] = useState<any[]>([]);
+  /** Últimas canciones borradas, para poder deshacer. */
+  const [deleted, setDeleted] = useState<any[]>([]);
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [listBusy, setListBusy] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
   const [healthErr, setHealthErr] = useState<string | null>(null);
+  /** Demo de Pages: enlace que no pudimos pasar solos a la app de la Mac. */
+  const [handoff, setHandoff] = useState<string | null>(null);
+  const fromQuery = useRef(false);
   const job = useRef<Job | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const projInput = useRef<HTMLInputElement>(null);
@@ -24,14 +32,35 @@ export function Home({ onMedia, onOpenProject }: Props) {
   useEffect(() => {
     api.health().then(setHealth).catch((e) => setHealthErr(e.message));
     api.projects().then(setRecent).catch(() => undefined);
+    // Enlace que llega desde la demo de Pages («Abrir en la app de tu Mac»).
+    if (!DEMO && !fromQuery.current) {
+      fromQuery.current = true;
+      const link = takeLinkFromQuery();
+      if (link) {
+        setUrl(link);
+        void importUrl(link);
+      }
+    }
   }, []);
 
-  async function importUrl() {
+  /** En la demo no hay motor: el enlace se pasa a la app local de la Mac. */
+  async function sendToLocalApp(link: string) {
+    setError(null);
+    setHandoff(null);
+    setBusy("Buscando la app InstantTabs en tu Mac…");
+    const open = await probeLocalApp();
+    setBusy(null);
+    if (open) location.href = localAppUrl(link);
+    else setHandoff(link);
+  }
+
+  async function importUrl(link = url) {
+    if (DEMO) return sendToLocalApp(link.trim());
     setError(null);
     setBusy("Preparando descarga…");
     setProgress(0);
     try {
-      const j = await api.importUrl(url.trim());
+      const j = await api.importUrl(link.trim());
       job.current = j;
       const done = await pollJob(j.id, (u) => {
         setBusy(u.message);
@@ -75,6 +104,34 @@ export function Home({ onMedia, onOpenProject }: Props) {
     }
   }
 
+  /** Aplica `action` a cada canción y vuelve a leer la lista, aunque alguna falle a mitad. */
+  async function changeList(items: any[], action: (id: string) => Promise<unknown>): Promise<any[]> {
+    setListBusy(true);
+    setListError(null);
+    setConfirmAll(false);
+    const done: any[] = [];
+    try {
+      for (const p of items) {
+        await action(p.id);
+        done.push(p);
+      }
+    } catch (e) {
+      setListError((e as Error).message);
+    }
+    await api.projects().then(setRecent).catch((e) => setListError(e.message));
+    setListBusy(false);
+    return done;
+  }
+
+  async function remove(items: any[]) {
+    setDeleted(await changeList(items, api.deleteProject));
+  }
+
+  async function undoRemove() {
+    const back = await changeList(deleted, api.restoreProject);
+    setDeleted((d) => d.filter((p) => !back.includes(p)));
+  }
+
   const bad = health ? Object.entries(health.checks).filter(([k, c]) => !c.ok && ["ffmpeg", "model"].includes(k)) : [];
 
   return (
@@ -93,7 +150,7 @@ export function Home({ onMedia, onOpenProject }: Props) {
           <a href="https://github.com/Uliiicas/InstantTabs#arranque" target="_blank" rel="noreferrer">
             Cómo instalarla
           </a>
-          . Abre uno de los ejemplos de abajo para probar la práctica frase a frase.
+          . También puedes abrir uno de los ejemplos de abajo para probar la práctica frase a frase.
         </div>
       )}
       {healthErr && <div className="panel error">{healthErr}</div>}
@@ -170,6 +227,30 @@ export function Home({ onMedia, onOpenProject }: Props) {
           />
         </div>
 
+        {handoff && (
+          <div className="panel demo col" data-testid="handoff">
+            <div>
+              <strong>Este enlace se analiza en la app de tu Mac.</strong> No pude comprobar si está abierta: Safari no deja que
+              una página web hable con la app, y en Chrome hay que permitir el «acceso a la red local» cuando lo pregunta.
+            </div>
+            <ol className="small">
+              <li>
+                Abre InstantTabs en tu Mac (doble clic en <strong>InstantTabs</strong> en Aplicaciones, o <code>./iniciar.sh</code>) y
+                espera a que diga que está lista.
+              </li>
+              <li>Pulsa el botón de abajo: se abrirá la app con este enlace y empezará a descargarlo.</li>
+            </ol>
+            <div className="row">
+              <a className="button primary" href={localAppUrl(handoff)} data-testid="open-local">
+                Abrir en la app de mi Mac
+              </a>
+            </div>
+            <div className="muted small">
+              Si sale «No se puede conectar con el servidor», la app no está abierta todavía. Solo funciona en la Mac donde instalaste
+              InstantTabs.
+            </div>
+          </div>
+        )}
         {busy && (
           <div className="col">
             <div className="row">
@@ -204,18 +285,64 @@ export function Home({ onMedia, onOpenProject }: Props) {
         )}
       </div>
 
-      {recent.length > 0 && (
+      {(recent.length > 0 || deleted.length > 0 || listError) && (
         <div className="col">
-          <h3>{DEMO ? "Ejemplos para practicar" : "Proyectos recientes"}</h3>
+          <div className="row">
+            <h3 className="grow">{DEMO ? "Ejemplos para practicar" : "Proyectos recientes"}</h3>
+            {!DEMO && recent.length > 1 && !confirmAll && (
+              <button className="danger" onClick={() => setConfirmAll(true)} disabled={listBusy}>
+                Borrar todas…
+              </button>
+            )}
+          </div>
+          {confirmAll && recent.length > 0 && (
+            <div className="panel row" role="group" aria-label="Confirmar borrado">
+              <span className="grow">¿Borrar las {recent.length} canciones de la lista?</span>
+              <button className="danger" onClick={() => remove(recent)} disabled={listBusy}>
+                Sí, borrar todas
+              </button>
+              <button onClick={() => setConfirmAll(false)}>Cancelar</button>
+            </div>
+          )}
+          {deleted.length > 0 && (
+            <div className="panel row" role="status" data-testid="deleted">
+              <span className="grow">
+                {deleted.length === 1 ? `Se borró «${deleted[0].title}».` : `Se borraron ${deleted.length} canciones.`}
+              </span>
+              <button onClick={undoRemove} disabled={listBusy}>
+                Deshacer
+              </button>
+            </div>
+          )}
+          {listError && (
+            <div className="error" role="alert">
+              {listError}
+            </div>
+          )}
           <div className="recent">
             {recent.map((p) => (
-              <button key={p.id} onClick={() => onOpenProject(p.id)}>
-                <strong>{p.title}</strong>
-                <span className="muted small">
-                  {p.phrases} frases · {p.notes} notas · {formatTime(p.durationSec ?? 0)}
-                </span>
-                <span className="muted small">{p.updatedAt?.replace("T", " ")}</span>
-              </button>
+              <div key={p.id} className="song">
+                <button className="open" onClick={() => onOpenProject(p.id)}>
+                  <strong>{p.title}</strong>
+                  <span className="muted small">
+                    {p.phrases} frases · {p.notes} notas · {formatTime(p.durationSec ?? 0)}
+                  </span>
+                  <span className="muted small">{p.updatedAt?.replace("T", " ")}</span>
+                </button>
+                {!DEMO && (
+                  <button
+                    className="remove"
+                    aria-label={`Borrar «${p.title}»`}
+                    title="Borrar de la lista"
+                    onClick={() => remove([p])}
+                    disabled={listBusy}
+                  >
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+                    </svg>
+                  </button>
+                )}
+              </div>
             ))}
           </div>
         </div>

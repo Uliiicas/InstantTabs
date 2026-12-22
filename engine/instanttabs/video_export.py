@@ -15,8 +15,9 @@ from typing import Callable
 from PIL import Image, ImageDraw, ImageFont
 
 from .errors import EngineError
-from .exports import TECH_SYMBOL, active, base_name
+from .exports import active, base_name
 from .media import ffmpeg_bin, probe
+from .tab_layout import ScrollLayout, bend_text, is_bend, kinds, label_em
 
 W, H, FPS = 1920, 1080, 30
 BG = (8, 12, 24)
@@ -26,6 +27,7 @@ MUTED = (140, 152, 172)
 CYAN = (34, 211, 238)
 MINT = (110, 231, 183)
 CORAL = (251, 113, 133)
+AMBER = (251, 191, 36)
 LINE = (70, 82, 104)
 VID = (24, 24, 1120, 630)
 TAB = (1168, 170, 728, 300)
@@ -75,7 +77,8 @@ def export_video(project: dict, media_path: Path, out_dir: Path, progress: Calla
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / base_name(project, "mp4")
 
-    f_title, f_big, f_med, f_small, f_fret = _font(34, True), _font(26, True), _font(22), _font(18), _font(20, True)
+    f_title, f_big, f_med, f_small, f_fret = _font(34, True), _font(26, True), _font(22), _font(18), _font(22, True)
+    f_bend = _font(17, True)
 
     # Capa estática
     base = Image.new("RGB", (W, H), BG)
@@ -118,6 +121,13 @@ def export_video(project: dict, media_path: Path, out_dir: Path, progress: Calla
         prev = [i for i, p in enumerate(phrases) if p["start"] <= t]
         return (prev[-1], phrases[prev[-1]]) if prev else (0, phrases[0]) if phrases else (None, None)
 
+    bar = 60.0 / project["timing"]["bpm"] * project["timing"].get("beatsPerBar", 4)
+    first = project["timing"]["firstBeatSec"] - 2 * offset  # en el reloj de las notas
+    t_end = max([n["t"] for n in notes], default=t1) + 2 * bar
+    k0 = math.floor((min([n["t"] for n in notes], default=t0) - first) / bar) - 1
+    bar_times = [first + k * bar for k in range(k0, k0 + min(20000, math.ceil((t_end - first) / bar) - k0))]
+    layout = ScrollLayout(notes, bar_times, px_per_s=200, em=f_fret.size)
+
     cmd = [ffmpeg_bin(), "-nostdin", "-v", "error", "-y",
            "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-"]
     if info.has_video:
@@ -155,43 +165,9 @@ def export_video(project: dict, media_path: Path, out_dir: Path, progress: Calla
                 dr.text((tx, 140), meta[:70], fill=MINT, font=f_small)
                 for li, line in enumerate(_wrap(dr, ph.get("hint") or "", f_small, tw)[:4]):
                     dr.text((tx, TAB[1] + TAB[3] + 30 + li * 26), line, fill=MUTED, font=f_small)
-            # Tablatura desplazable bajo cursor fijo
-            px_per_s = 260
-            cursor_x = tx + tw * 0.3
-            for s in range(1, n_str + 1):
-                y = ty + 20 + (s - 1) * (th - 40) / (n_str - 1)
-                dr.line([tx, y, tx + tw, y], fill=LINE, width=2)
-            timing = project["timing"]
-            period = 60.0 / timing["bpm"]
-            bar = period * timing.get("beatsPerBar", 4)
-            k0 = math.floor((t - 1.0 - timing["firstBeatSec"]) / bar)
-            for k in range(k0, k0 + 6):
-                bt = timing["firstBeatSec"] + k * bar - offset
-                x = cursor_x + (bt - t) * px_per_s
-                if tx <= x <= tx + tw:
-                    dr.line([x, ty + 20, x, ty + th - 20], fill=(110, 122, 146), width=2)
-            active_ids = set()
-            for n in notes:
-                nt = n["t"] + offset
-                if nt + n["dur"] < t - 1.5 or nt > t + 3.0 or not n.get("string"):
-                    continue
-                x = cursor_x + (nt - t) * px_per_s
-                if not tx - 20 <= x <= tx + tw + 20:
-                    continue
-                y = ty + 20 + (n["string"] - 1) * (th - 40) / (n_str - 1)
-                on = nt <= t < nt + n["dur"]
-                if on:
-                    active_ids.add(n["id"])
-                    dr.line([x, y, min(tx + tw, x + n["dur"] * px_per_s), y], fill=CYAN, width=5)
-                txt = str(n["fret"])
-                bw = 16 + 12 * len(txt)
-                dr.rounded_rectangle([x - bw / 2, y - 17, x + bw / 2, y + 17], 8, fill=CYAN if on else PANEL,
-                                     outline=CYAN if on else (120, 132, 156), width=2)
-                dr.text((x, y), txt, fill=BG if on else TEXT, font=f_fret, anchor="mm")
-                sym = "".join(TECH_SYMBOL.get(tq["type"], "") for tq in n.get("techniques", []))
-                if sym:
-                    dr.text((x + bw / 2 + 4, y - 22), sym, fill=MINT, font=f_small)
-            dr.line([cursor_x, ty, cursor_x, ty + th], fill=CYAN, width=3)
+            active_ids = {n["id"] for n in notes
+                          if n.get("string") and n["t"] + offset <= t < n["t"] + offset + n["dur"]}
+            img.paste(_draw_tab(layout, layout.x(t - offset), active_ids, n_str, f_fret, f_small, f_bend), (tx, ty))
             # Mástil: escala, tónicas y notas activas
             if ph and ph.get("scaleSteps") is not None and ph.get("tonic") is not None:
                 sset = {(ph["tonic"] + st) % 12 for st in ph["scaleSteps"]}
@@ -231,6 +207,93 @@ def export_video(project: dict, media_path: Path, out_dir: Path, progress: Calla
         raise EngineError("export_failed", "El video exportado no tiene 30 fps.")
     progress("render", 1.0, "Video exportado")
     return out
+
+
+TAB_TOP, TAB_BOTTOM = 62, 20  # arriba queda lugar para las flechas de bend
+
+
+def _draw_tab(layout: ScrollLayout, x_now: float, active_ids: set, n_str: int, f_fret, f_small, f_bend) -> Image.Image:
+    """Tablatura desplazable bajo un cursor fijo, con los mismos signos que la app."""
+    tw, th = TAB[2], TAB[3]
+    img = Image.new("RGB", (tw, th), PANEL)
+    dr = ImageDraw.Draw(img)
+    em = f_fret.size
+    cursor = tw * 0.3
+    gap = (th - TAB_TOP - TAB_BOTTOM) / (n_str - 1)
+
+    def sy(s: int) -> float:
+        return TAB_TOP + (s - 1) * gap
+
+    for s in range(1, n_str + 1):
+        dr.line([0, sy(s), tw, sy(s)], fill=LINE, width=2)
+    for bx in layout.bars:
+        x = cursor + bx - x_now
+        if 0 <= x <= tw:
+            dr.line([x, sy(1), x, sy(n_str)], fill=(110, 122, 146), width=2)
+    dr.line([cursor, 0, cursor, th], fill=CYAN, width=3)
+    last: dict[int, tuple[float, dict]] = {}  # última nota de cada cuerda, para los ligados
+    for ci, col in enumerate(layout.columns):
+        x = cursor + col.x - x_now
+        if x - col.left > tw + 60:
+            break
+        for n in col.notes:
+            prev = last.get(n["string"])
+            last[n["string"]] = (x, n)
+            if x + col.right < -60 and x + n["dur"] * layout.pxs < -60:
+                continue
+            y, k, bend, on = sy(n["string"]), kinds(n), is_bend(n), n["id"] in active_ids
+            half = label_em(n) * em / 2 + 2
+            r = x + half
+            if n["dur"] >= 0.25 and not bend:
+                end = cursor + layout.x(n["t"] + n["dur"]) - x_now
+                for later in layout.columns[ci + 1:]:
+                    lx = cursor + later.x - later.left - x_now - 6
+                    if lx >= end:
+                        break
+                    if any(m["string"] == n["string"] for m in later.notes):
+                        end = lx
+                        break
+                if end > r:
+                    dr.line([r, y, end, y], fill=CYAN if on else (90, 104, 132), width=5)
+            if bend:
+                tip, peak = r + 1.1 * em, 28
+                if "bend" in k:
+                    dr.line(_curve((r, y), (tip, y), (tip, peak + 8)), fill=AMBER, width=3, joint="curve")
+                    dr.polygon([(tip, peak), (tip - 7, peak + 12), (tip + 7, peak + 12)], fill=AMBER)
+                else:
+                    dr.line([(x, y), (x, peak), (tip, peak)], fill=AMBER, width=2)
+                if "release" in k:
+                    dr.line(_curve((tip, peak), (tip + 22, peak), (tip + 22, y - 12)), fill=AMBER, width=3, joint="curve")
+                    dr.polygon([(tip + 22, y - 2), (tip + 15, y - 14), (tip + 29, y - 14)], fill=AMBER)
+                dr.text((tip, 13), bend_text(n), fill=AMBER, font=f_bend, anchor="mm")
+            if on:
+                fill, line, ink = CYAN, CYAN, BG
+            elif bend:
+                fill, line, ink = (58, 44, 12), AMBER, AMBER
+            else:
+                fill, line, ink = PANEL, PANEL, TEXT
+            dr.rounded_rectangle([x - half, y - 16, x + half, y + 16], 8, fill=fill, outline=line, width=2)
+            dr.text((x, y), str(n["fret"]), fill=ink, font=f_fret, anchor="mm")
+            if "vibrato" in k:
+                wx = r + (1.1 * em + dr.textlength(bend_text(n), font=f_bend) / 2 + 4 if bend else 0)
+                wy = 13 if bend else y - 20
+                dr.line([(wx + i, wy + 4 * math.sin(i / 1.6)) for i in range(30)], fill=MINT, width=2)
+            if k & {"slide_up", "slide_down"}:
+                s = 1 if "slide_up" in k else -1
+                dr.line([x - half - 20, y + 9 * s, x - half - 4, y - 9 * s], fill=MINT, width=3)
+            if k & {"hammer", "pull"}:
+                near = prev and n["t"] - prev[1]["t"] < 1.5
+                x1 = prev[0] + label_em(prev[1]) * em / 2 if near else x - half - 18
+                x2 = x - half + 2
+                dr.line(_curve((x1, y - 15), ((x1 + x2) / 2, y - 27), (x2, y - 15)), fill=MINT, width=2)
+                dr.text(((x1 + x2) / 2, y - 31), "h" if "hammer" in k else "p", fill=MINT, font=f_small, anchor="mm")
+    return img
+
+
+def _curve(a, b, c, steps: int = 14):
+    """Puntos de una curva cuadrática con control en ``b``."""
+    return [tuple((1 - u) ** 2 * p + 2 * u * (1 - u) * q + u * u * r for p, q, r in zip(a, b, c))
+            for u in (i / steps for i in range(steps + 1))]
 
 
 def _wrap(dr, text: str, font, width: float) -> list[str]:

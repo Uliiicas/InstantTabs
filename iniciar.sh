@@ -60,6 +60,17 @@ if [ "${INSTANTTABS_SIN_VISION:-0}" != "1" ]; then
       && mv "$HAND_MODEL.tmp" "$HAND_MODEL" \
       || { rm -f "$HAND_MODEL.tmp"; echo "⚠ Sin red: el modo audiovisual queda desactivado hasta el próximo arranque."; }
   fi
+  # Detector de mástil aprendido (Release de GitHub). Si no se puede bajar, se usa el detector OpenCV.
+  NECK_MODEL="$ROOT/engine/models/neck_seg.onnx"
+  NECK_URL="https://github.com/Uliiicas/InstantTabs/releases/download/modelo-mastil-v1/neck_seg.onnx"
+  NECK_SHA="6e1f675078bf6e685e2e39f74dd25977f7779f332c85e56e3297623b1322e97f"
+  if [ ! -f "$NECK_MODEL" ]; then
+    echo "▶ Descargando el detector de mástil (28 MB, CC BY 4.0) …"
+    curl -fsSL -o "$NECK_MODEL.tmp" "$NECK_URL" \
+      && [ "$( (command -v shasum >/dev/null && shasum -a 256 "$NECK_MODEL.tmp" || sha256sum "$NECK_MODEL.tmp") | cut -d" " -f1)" = "$NECK_SHA" ] \
+      && mv "$NECK_MODEL.tmp" "$NECK_MODEL" \
+      || { rm -f "$NECK_MODEL.tmp"; echo "⚠ No se pudo bajar el detector de mástil; se usa el detector OpenCV."; }
+  fi
 fi
 
 echo "▶ Comprobando el modelo de transcripción …"

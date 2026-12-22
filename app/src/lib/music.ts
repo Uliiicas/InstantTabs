@@ -53,16 +53,6 @@ export const TECH_LABEL: Record<string, string> = {
   pull: "pull-off",
 };
 
-export const TECH_SYMBOL: Record<string, string> = {
-  bend: "b",
-  release: "r",
-  vibrato: "~",
-  slide_up: "/",
-  slide_down: "\\",
-  hammer: "h",
-  pull: "p",
-};
-
 export function formatTime(t: number): string {
   if (!isFinite(t) || t < 0) t = 0;
   const m = Math.floor(t / 60);
