@@ -593,6 +593,10 @@ def wrist_fret(landmarks, fit: "NeckFit") -> float:
 # pulsa quedó en x ≈ −0,45 a −0,96. Ese mástil se descarta en ese cuadro.
 BEHIND_NUT_X = -0.25
 
+# Cuadro clave del mástil cada 0,25 s (antes 0,5): entre dos cuadros clave el mástil se
+# interpola, así que la posición de los dedos sigue al mástil cuando la cámara o la guitarra se mueven.
+NECK_EVERY = 0.25
+
 
 # La muñeca de la mano que pisa queda debajo del mástil, a pocos trastes de las yemas; la de la
 # mano que pulsa queda sobre el cuerpo. Medido en tres videos (estudio y en vivo): muñeca de la
@@ -771,9 +775,94 @@ def _stabilize(necks: list[NeckFit]) -> list[NeckFit]:
     return out
 
 
+# Puntos del plano del mástil con los que se suaviza e interpola la posición entre cuadros clave.
+_PROBE = np.array([[nm.fret_x(k), y] for k in (0, 5, 12, 19) for y in (-0.45, 0.45)])
+NECK_SMOOTH = 0.6   # s: ventana de la mediana entre cuadros clave (quita saltos de un cuadro)
+
+
+def _homography(src: np.ndarray, dst: np.ndarray) -> np.ndarray:
+    cv2 = _import_cv2()
+    H, _ = cv2.findHomography(src.astype(np.float64), dst.astype(np.float64), 0)
+    return H
+
+
+def _smooth(necks: list[NeckFit]) -> list[NeckFit]:
+    """Mediana de la posición de unos puntos del mástil en ±``NECK_SMOOTH``/2 s (sin cruzar
+    huecos de más de ``NECK_HOLD``, que suelen ser cambios de plano)."""
+    # Un cuadro clave sin otro a menos de NECK_SMOOTH s es casi siempre una detección falsa
+    # (en una toma abierta de Cliffs of Dover, las rayas de la chaqueta tomadas por un mástil):
+    # con un cuadro clave cada 0,25 s, un mástil de verdad aparece varias veces seguidas.
+    necks = [f for i, f in enumerate(necks)
+             if any(abs(g.t - f.t) <= NECK_SMOOTH for j, g in enumerate(necks) if j != i)]
+    if len(necks) < 3:
+        return necks
+    pos = [nm.apply(f.H, _PROBE) for f in necks]
+    out = []
+    for i, f in enumerate(necks):
+        idx = [i]
+        for step in (-1, 1):
+            j = i + step
+            while 0 <= j < len(necks) and abs(necks[j].t - f.t) <= NECK_SMOOTH / 2 \
+                    and abs(necks[j].t - necks[j - step].t) <= NECK_HOLD:
+                idx.append(j)
+                j += step
+        if len(idx) < 3:
+            out.append(f)
+            continue
+        med = np.median(np.stack([pos[k] for k in idx]), axis=0)
+        H = _homography(_PROBE, med)
+        out.append(f if H is None else NeckFit(H, f.score, f.frets, f.nut, f.width, f.height, f.source, f.t))
+    return out
+
+
+def _neck_between(necks: list[NeckFit], t: float) -> NeckFit | None:
+    """Mástil en ``t``: interpolado entre los dos cuadros clave vecinos si están a menos de
+    ``NECK_HOLD`` uno del otro; si no, el más cercano hasta ``NECK_HOLD``."""
+    if not necks:
+        return None
+    ts = [f.t for f in necks]
+    k = int(np.searchsorted(ts, t))
+    a = necks[k - 1] if k > 0 else None
+    b = necks[k] if k < len(necks) else None
+    if a is not None and b is not None and b.t - a.t <= NECK_HOLD and b.t > a.t:
+        w = (t - a.t) / (b.t - a.t)
+        if w <= 0.02 or w >= 0.98:
+            return a if w < 0.5 else b
+        dst = (1 - w) * nm.apply(a.H, _PROBE) + w * nm.apply(b.H, _PROBE)
+        H = _homography(_PROBE, dst)
+        if H is not None:
+            near = a if w < 0.5 else b
+            return NeckFit(H, near.score, near.frets, near.nut, near.width, near.height, near.source, t)
+    cands = [f for f in (a, b) if f is not None and abs(f.t - t) <= NECK_HOLD]
+    return min(cands, key=lambda f: abs(f.t - t)) if cands else None
+
+
+def _hand_obs(t: float, hands: list, fit: NeckFit, n_strings: int) -> HandObs:
+    best = None
+    tap: list = []
+    for lms, side, sc in hands:
+        tips, on = tips_on_neck(lms, fit, n_strings)
+        if wrist_fret(lms, fit) >= PICK_WRIST_FRET:
+            # mano que pulsa: no es la que pisa, pero si toca el diapasón puede ser tapping
+            tap += [x for x in tips if x is not None and 0.5 <= x[1] <= n_strings + 0.5]
+            continue
+        seen = [x[0] for x in tips if x is not None]
+        # Con las dos manos sobre la guitarra, la que pisa es la más cercana a la
+        # cejuela: la que pulsa queda sobre el cuerpo o los últimos trastes.
+        near_nut = -float(np.median(seen)) if seen else -99.0
+        cand = (on, near_nut, HandObs(t, [lms[i] for i in TIPS], tips, on, sc, side))
+        if best is None or cand[:2] > best[:2]:
+            best = cand
+    obs = best[2] if best is not None else HandObs(t, [], [None] * 4, False, 0.0, "")
+    obs.tap = tap
+    return obs
+
+
 def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n_strings: int = 6,
                   calibration: dict | None = None, fps: float = 15.0, width: int = 960,
-                  neck_every: float = 0.5, progress=None, cancel=None) -> VisualTrack:
+                  neck_every: float = NECK_EVERY, progress=None, cancel=None) -> VisualTrack:
+    """Dos pasadas: (1) mástil cada ``neck_every`` s y manos en cada cuadro; (2) el mástil se
+    suaviza, se interpola al instante de cada cuadro y recién ahí se ubican los dedos."""
     if _import_cv2() is None:
         raise EngineError("vision_unavailable", status()["message"] or "Visión no disponible.")
     info = media.probe(path)
@@ -781,8 +870,9 @@ def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n
     tracker = HandTracker(fps)
     track: VisualTrack | None = None
     manual: NeckFit | None = None
-    last_fit: NeckFit | None = None
+    frames: list = []   # (t, manos)
     next_neck = start
+    last_auto: NeckFit | None = None
     total = max(1, int(dur * fps))
     try:
         for k, (t, rgb) in enumerate(iter_frames(path, fps, width, start, end, cancel)):
@@ -794,47 +884,21 @@ def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n
                     manual = NeckFit(hm, 99.0, 0, True, ww, hh, "manual", start)
                     track.necks.append(manual)
             hands = tracker.detect(rgb)
+            frames.append((t, hands))
             if manual is None and t >= next_neck:
                 from . import neck_learned
 
                 if neck_learned.available():
                     fit = neck_learned.detect(rgb, n_strings)
                 else:
-                    fit = detect_neck(rgb, last_fit, n_strings)
+                    fit = detect_neck(rgb, last_auto if last_auto and t - last_auto.t <= NECK_HOLD else None, n_strings)
                 if fit is not None and any(wrist_x(lms, fit) < BEHIND_NUT_X for lms, _, _ in hands):
                     fit = None  # numeración al revés: una mano «sobre el clavijero»
                 if fit is not None:
                     fit.t = t
                     track.necks.append(fit)
-                    last_fit = fit
+                    last_auto = fit
                 next_neck = t + neck_every
-            if last_fit is not None and t - last_fit.t > NECK_HOLD:
-                last_fit = None
-            if last_fit is not None and any(wrist_x(lms, last_fit) < BEHIND_NUT_X for lms, _, _ in hands):
-                last_fit = None
-            fit = manual or last_fit
-            if fit is not None and hands:
-                best = None
-                tap: list = []
-                for lms, side, sc in hands:
-                    tips, on = tips_on_neck(lms, fit, n_strings)
-                    if wrist_fret(lms, fit) >= PICK_WRIST_FRET:
-                        # mano que pulsa: no es la que pisa, pero si toca el diapasón puede ser tapping
-                        tap += [x for x in tips if x is not None and 0.5 <= x[1] <= n_strings + 0.5]
-                        continue
-                    seen = [x[0] for x in tips if x is not None]
-                    # Con las dos manos sobre la guitarra, la que pisa es la más cercana a la
-                    # cejuela: la que pulsa queda sobre el cuerpo o los últimos trastes.
-                    near_nut = -float(np.median(seen)) if seen else -99.0
-                    cand = (on, near_nut, HandObs(t, [lms[i] for i in TIPS], tips, on, sc, side))
-                    if best is None or cand[:2] > best[:2]:
-                        best = cand
-                if best is None:
-                    best = (False, 0, HandObs(t, [], [None] * 4, False, 0.0, ""))
-                best[2].tap = tap
-                track.hands.append(best[2])
-            else:
-                track.hands.append(HandObs(t, [], [None] * 4, False, 0.0, ""))
             if progress and k % 10 == 0:
                 progress("vision", min(0.99, k / total), "Analizando video: mástil y mano")
     finally:
@@ -842,7 +906,15 @@ def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n
     if track is None:
         raise EngineError("no_video", "No se pudieron leer cuadros del video.")
     if manual is None:
-        track.necks = _stabilize(track.necks)
+        track.necks = _smooth(_stabilize(track.necks))
+    for t, hands in frames:
+        fit = manual or _neck_between(track.necks, t)
+        if fit is not None and manual is None and any(wrist_x(lms, fit) < BEHIND_NUT_X for lms, _, _ in hands):
+            fit = None
+        if fit is not None and hands:
+            track.hands.append(_hand_obs(t, hands, fit, n_strings))
+        else:
+            track.hands.append(HandObs(t, [], [None] * 4, False, 0.0, ""))
     return track
 
 
