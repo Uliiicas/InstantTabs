@@ -68,7 +68,7 @@ for rec, names in want.items():
         if os.path.exists(p) and os.path.getsize(p) == f["size"]:
             continue
         print("descargando", f["key"], flush=True)
-        subprocess.run(["curl", "-sL", "--retry", "5", "-o", p, f["links"]["self"]], check=True)
+        subprocess.run(["curl", "-sL", "--retry", "8", "--retry-all-errors", "--speed-limit", "20000", "--speed-time", "60", "-C", "-", "-o", p, f["links"]["self"]], check=True)
         assert os.path.getsize(p) == f["size"], f["key"]
 PY
 
