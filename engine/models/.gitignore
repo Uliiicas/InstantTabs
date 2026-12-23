@@ -1,3 +1,4 @@
 *.onnx
 !instanttabs_notes.onnx
+!instanttabs_position.onnx
 !neck_seg.onnx
