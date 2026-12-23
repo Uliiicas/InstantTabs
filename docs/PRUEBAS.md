@@ -281,7 +281,7 @@ Se compara `position.py` con las reglas de `fingering.py` sobre las mismas notas
 Cómo leerlo:
 
 - Ninguno de esos intérpretes entrenó el modelo. La guitarra de GuitarSet 05 es la misma que la de los intérpretes 00–03, así que esas filas son optimistas; las que muestran cómo le va con otra guitarra son EGSet12 y Guitar-TECHS P3.
-- EGSet12 y Guitar-TECHS P3 se miraron durante el desarrollo (el peso de la secuencia se eligió viéndolos), así que no son un examen ciego. Ese es el de los tres videos con tablatura, que no se usaron para ajustar nada y todavía están por medirse.
+- EGSet12 y Guitar-TECHS P3 se miraron durante el desarrollo (el peso de la secuencia se eligió viéndolos), así que no son un examen ciego. Ese es el de los tres videos con tablatura, que no se usaron para ajustar nada (ver más abajo).
 - El amplificador y la banda son simulados (`training/itrain/electric.py`).
 - El audio sintético del motor (`fixtures.py`) usaba la misma rigidez en todas las cuerdas, algo que no pasa en una guitarra real, y con el modelo el riff bajaba a 75 %. Ahora cada cuerda tiene la suya y da 100 %. Como esas rigideces son las típicas que supone el modelo, sirve para probar que todo está conectado, no para medir precisión.
 - El video sintético tampoco era ya un caso imposible para el audio. Las pruebas de fusión parten de una versión digitada con las reglas para seguir midiendo lo que aporta el video.
@@ -310,3 +310,15 @@ En eléctrica (EGSet12 y Guitar-TECHS P3, audio real y mano *simulada* que se ve
 | | separado | 70 % | 82 % | **79 %** | 78 % |
 
 Se eligió 0,6. En los videos caseros quedan casi igualados el modelo con mano (168) y las reglas con mano (169): ahí la ganancia es solo donde la mano no se ve.
+
+### Los tres videos de examen (2026-12-23)
+
+Medido en la Mac de Ulises contra la tablatura en pantalla, solo con audio, con la misma guitarra separada y las mismas notas detectadas. Los videos no se usaron para ajustar nada y no se suben.
+
+| Video | Notas | Reglas | Modelo de posición |
+|---|---|---|---|
+| «Gravity» (cover) | 289 | 42 % | **96 %** |
+| Guthrie Govan, «Larry Carlton Style» (cover) | 268 | 43 % | **81 %** |
+| «Cliffs of Dover» (Mr. Tabs) | 840 | 37 % | **61 %** |
+
+En Mr. Tabs los errores que quedan son casi siempre la misma nota una cuerda al lado, unos cinco trastes más abajo. Falta repetir la medición con el video después de bajar el peso de lo escuchado a 0,6.

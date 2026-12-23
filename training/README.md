@@ -304,6 +304,7 @@ python -m itrain.position evaluate datos/posicion modelos/posicion
 | GuitarSet 05, separada de una banda simulada (669) | 35 % | **88 %** |
 
 Límites de estas cifras en `docs/PRUEBAS.md`.
+
 ## Modelo grande y guitarra principal (2026-12-22, en curso)
 
 - `realdata.py lead`: mezcla un «solo» de GuitarSet (o una DI de Guitar-TECHS)
