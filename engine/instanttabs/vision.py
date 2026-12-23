@@ -130,6 +130,7 @@ class NeckFit:
     height: int
     source: str = "auto"     # auto | manual
     t: float = 0.0
+    certainty: float | None = None   # confianza ya calculada (numeración con todo el video)
 
     def normalized(self) -> list[list[float]]:
         s = np.diag([1 / self.width, 1 / self.height, 1.0])
@@ -140,6 +141,8 @@ class NeckFit:
     def confidence(self) -> float:
         if self.source == "manual":
             return 0.9
+        if self.certainty is not None:
+            return self.certainty
         return float(np.clip((self.frets - 3) / 8, 0, 1) * (0.85 if self.nut else 0.7) + 0.1 * self.nut)
 
 
@@ -748,7 +751,7 @@ class VisualTrack:
         for f in d.get("necks", []):
             hm = sc @ np.array(f["H"], float)
             tr.necks.append(NeckFit(hm / hm[2, 2], 0.0, int(f.get("frets", 0)), bool(f.get("nut")), w, h,
-                                    f.get("source", "auto"), float(f["t"])))
+                                    f.get("source", "auto"), float(f["t"]), f.get("confidence")))
         for o in d.get("hands", []):
             tr.hands.append(HandObs(float(o["t"]), o.get("tips", []), o.get("neck", []), bool(o.get("onNeck")), 1.0, "",
                                     o.get("tap", [])))
@@ -861,8 +864,9 @@ def _hand_obs(t: float, hands: list, fit: NeckFit, n_strings: int) -> HandObs:
 def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n_strings: int = 6,
                   calibration: dict | None = None, fps: float = 15.0, width: int = 960,
                   neck_every: float = NECK_EVERY, progress=None, cancel=None) -> VisualTrack:
-    """Dos pasadas: (1) mástil cada ``neck_every`` s y manos en cada cuadro; (2) el mástil se
-    suaviza, se interpola al instante de cada cuadro y recién ahí se ubican los dedos."""
+    """Dos pasadas: (1) mástil cada ``neck_every`` s y manos en cada cuadro; (2) con todo el video
+    visto se numeran los trastes (``neck_video``) y recién ahí se ubican los dedos. Sin la red que
+    numera, el mástil sale solo de los cuadros con la cejuela a la vista, suavizado e interpolado."""
     if _import_cv2() is None:
         raise EngineError("vision_unavailable", status()["message"] or "Visión no disponible.")
     info = media.probe(path)
@@ -873,6 +877,11 @@ def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n
     frames: list = []   # (t, manos)
     next_neck = start
     last_auto: NeckFit | None = None
+    from . import fret_number, neck_learned, neck_video
+
+    whole = None        # mástil numerado con todo el video
+    if calibration is None and neck_learned.available() and fret_number.available():
+        whole = neck_video.NeckVideo(neck_every)
     total = max(1, int(dur * fps))
     try:
         for k, (t, rgb) in enumerate(iter_frames(path, fps, width, start, end, cancel)):
@@ -885,9 +894,9 @@ def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n
                     track.necks.append(manual)
             hands = tracker.detect(rgb)
             frames.append((t, hands))
-            if manual is None and t >= next_neck:
-                from . import neck_learned
-
+            if whole is not None:
+                whole.add(t, rgb)
+            elif manual is None and t >= next_neck:
                 if neck_learned.available():
                     fit = neck_learned.detect(rgb, n_strings)
                 else:
@@ -905,10 +914,20 @@ def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n
         tracker.close()
     if track is None:
         raise EngineError("no_video", "No se pudieron leer cuadros del video.")
-    if manual is None:
+    fits: list | None = None
+    if whole is not None:
+        path_ = whole.finish()
+
+        def numbered(t, H, teeth, sure, nut=False):
+            return NeckFit(H, float(teeth), teeth, nut, track.width, track.height, "auto", t,
+                           round(float(np.clip((teeth - 2) / 6, 0.3, 1.0)) * min(sure, 0.95), 3))
+
+        track.necks = [numbered(t, H, teeth, sure, nut) for t, H, teeth, sure, nut in path_.keys]
+        fits = [None if f is None else numbered(*f) for f in path_.frames]
+    elif manual is None:
         track.necks = _smooth(_stabilize(track.necks))
-    for t, hands in frames:
-        fit = manual or _neck_between(track.necks, t)
+    for i, (t, hands) in enumerate(frames):
+        fit = fits[i] if fits is not None else manual or _neck_between(track.necks, t)
         if fit is not None and manual is None and any(wrist_x(lms, fit) < BEHIND_NUT_X for lms, _, _ in hands):
             fit = None
         if fit is not None and hands:

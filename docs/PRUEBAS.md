@@ -191,3 +191,26 @@ Error mediano entre la cuadrícula y los trastes detectados (trastes 1 a 15, 40 
 | Cliffs of Dover en vivo | 0,196 | 0,196 |
 
 Además, el mástil se calcula cada 0,25 s (antes 0,5), se suaviza con la mediana de 0,6 s, se interpola al instante de cada cuadro antes de ubicar los dedos, y una detección aislada (sin otra a menos de 0,6 s) se descarta: en una toma abierta de Cliffs of Dover las rayas de una chaqueta salieron como mástil en un solo cuadro. El movimiento de la cuadrícula entre cuadros clave bajó de 0,69 a 0,52 trastes por segundo (mediana) en The «Stratocaster» Tone y de 0,78 a 0,41 en Guthrie; el análisis de video tarda un 40 % más.
+
+## Numerar los trastes sin ver la cejuela (2026-12-23)
+
+En los tres videos de examen de Ulises, mirar el video sube la posición exacta (cuerda y traste) de 42 % a 88 % en Gravity y de 45 % a 81 % en Guthrie, pero en el Cliffs de Mr. Tabs solo de 36 % a 41 %: desde los 45 s la cejuela queda fuera del cuadro y el motor no sabía qué traste era cada uno.
+
+**Qué no sirve.** La separación entre trastes no alcanza para numerarlos: correr todos los números un lugar equivale a cambiar la escala del dibujo, y cualquier cámara ya la cambia. Tampoco dice de qué lado está el cuerpo. Medir el contraste en el centro de cada hueco (el intento anterior con los puntos) falla si la mano o un reflejo tapan uno.
+
+**Qué hace ahora** (`fret_comb.py`, `fret_number.py`, `neck_video.py`): en cada cuadro clave ajusta un «peine» con perspectiva a los trastes, sin número; encadena los cuadros con el movimiento medido punto por punto, así toda la toma comparte un solo número desconocido; saca la mediana en el tiempo del mástil enderezado, que borra la mano y deja los puntos; y una red chica (607 mil parámetros) dice qué traste es cada hueco, mirando a la vez puntos, clavijero, cuerpo y proporciones. Si la confianza no llega a 0,9, la toma queda sin número y esas notas usan solo el audio.
+
+**Examen**: 23 videos caseros de otras personas (YFCC100M, licencias CC BY y CC BY-SA, de 320×240 a 640×480), con los trastes marcados a ojo en 1.135 cuadros. No se usaron para entrenar. «Bien» es un error menor que 0,4 trastes en todo el mástil visible.
+
+| | Cuadros con mástil numerado | De esos, bien | Bien sobre el total |
+|---|---|---|---|
+| Antes (`neck_learned.detect` + suavizado) | 43 % | 30 % | 13 % |
+| Ahora | 94 % | 100 % | **94 %** |
+| Ahora, recortando el cuadro en el traste 5 (la cejuela no se ve nunca) | 60 % | 94 % | 57 % |
+
+- Lo que queda sin número en el primer examen es una guitarra clásica sin puntos y tramos sueltos muy movidos. En el recortado, la única numeración equivocada (2 trastes) es esa misma guitarra; en 25 % de los cuadros la red que marca el mástil no lo encuentra (primeros planos y mástiles cortados por el borde: es lo próximo a mejorar) y en 15 % faltan trastes o confianza.
+- **Cortes de plano**: dos cuadros solo se enlazan si los puntos seguidos se mueven como una sola pieza y si el mástil se parece con los dientes puestos como dice el enlace. Entre 1.010 pares de videos distintos el parecido fue menor que 0,25 en el 96 %; en 117 enlaces de la misma toma fue mayor en el 98 %.
+- **Tomas del mismo video**: una toma segura le presta el número a otra dudosa solo si las dos muestran la misma guitarra con claridad. Una primera versión aceptaba alineaciones flojas y corrió 2 y 3 trastes dos videos que solos estaban bien; con el criterio nuevo, 0 errores en 139 pares del primer examen y 1 en 100 del recortado.
+- Para revisar un video sin moverlo de la máquina: `python -m instanttabs.neck_video video.mp4` imprime las tomas, su confianza y las alternativas, sin imágenes.
+
+Falta: medir el efecto en la cuerda y el traste con los tres videos de examen, en la Mac de Ulises.

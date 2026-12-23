@@ -13,3 +13,9 @@ El codificador parte de los pesos ImageNet de torchvision (BSD-3-Clause,
 https://github.com/pytorch/vision). Entrenado con el dataset «guitar» v3 de
 b101 en Roboflow Universe (https://universe.roboflow.com/b101/guitar-g65u6),
 licencia CC BY 4.0. El repositorio no incluye esas imágenes, solo los pesos.
+
+fret_num.onnx
+Red que numera los trastes. Entrenada por InstantTabs con fotos de Open Images V7
+(https://storage.googleapis.com/openimages/web/index.html): fotos de sus autores en
+Flickr, licencia CC BY 2.0; anotaciones de Google LLC, licencia CC BY 4.0. El
+repositorio no incluye las fotos, solo los pesos.

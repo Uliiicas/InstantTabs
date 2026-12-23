@@ -89,6 +89,66 @@ def segment(rgb: np.ndarray, crops: bool = True) -> np.ndarray:
     return prob
 
 
+def _run_square(rgb: np.ndarray) -> np.ndarray:
+    """Probabilidades ``SIZE×SIZE×3`` sin volver al tamaño de la imagen."""
+    import cv2
+
+    x = cv2.resize(rgb, (SIZE, SIZE), interpolation=cv2.INTER_AREA if min(rgb.shape[:2]) > SIZE else cv2.INTER_CUBIC)
+    sess = _session()
+    out = sess.run(None, {sess.get_inputs()[0].name: (x.astype(np.float32) / 255).transpose(2, 0, 1)[None]})[0][0]
+    return (1 / (1 + np.exp(-out))).transpose(1, 2, 0)
+
+
+def _neck_box(prob: np.ndarray, box: tuple, w: int, h: int, grow: float = 1.35):
+    """Caja cuadrada alrededor del diapasón visto en ``prob`` (la máscara del recorte ``box``) y qué
+    parte del cuadro ocupa."""
+    import cv2
+
+    m = (prob[..., 0] > 0.5).astype(np.uint8)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m, 8)
+    if n <= 1:
+        return None
+    i = 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
+    area = st[i, cv2.CC_STAT_AREA]
+    if area < 0.0012 * m.size:
+        return None
+    ys, xs = np.nonzero(lab == i)
+    fx, fy = (box[2] - box[0]) / SIZE, (box[3] - box[1]) / SIZE
+    x0, x1 = box[0] + np.percentile(xs, [0.5, 99.5]) * fx
+    y0, y1 = box[1] + np.percentile(ys, [0.5, 99.5]) * fy
+    side = max(120.0, max(x1 - x0, y1 - y0) * grow)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    out = (int(max(0, cx - side / 2)), int(max(0, cy - side / 2)),
+           int(min(w, cx + side / 2)), int(min(h, cy + side / 2)))
+    return out, area * fx * fy / (h * w)
+
+
+def segment_zoom(rgb: np.ndarray):
+    """Dos pasadas: el cuadro entero dice dónde está el mástil y un recorte ampliado a su alrededor
+    da los trastes con más detalle. Devuelve (máscara, escala, x0, y0): el píxel ``p`` del cuadro
+    está en ``escala·(p − (x0, y0))`` de la máscara. ``None`` si no hay mástil."""
+    import cv2
+
+    h, w = rgb.shape[:2]
+    box = (0, 0, w, h)
+    prob = _run_square(rgb)
+    best = _neck_box(prob, box, w, h)
+    if best is None or best[1] < 0.006:   # plano general: se vuelve a buscar en cada mitad
+        for b in ((0, int(0.12 * h), int(0.6 * w), h), (int(0.4 * w), int(0.12 * h), w, h)):
+            p = _run_square(rgb[b[1]:b[3], b[0]:b[2]])
+            c = _neck_box(p, b, w, h)
+            if c is not None and (best is None or c[1] > best[1]):
+                best, prob, box = c, p, b
+    if best is None:
+        return None
+    z = best[0]
+    if (z[2] - z[0]) * (z[3] - z[1]) < 0.8 * (box[2] - box[0]) * (box[3] - box[1]):
+        prob, box = _run_square(rgb[z[1]:z[3], z[0]:z[2]]), z
+    bw, bh = box[2] - box[0], box[3] - box[1]
+    k = max(min(1.0, 900 / max(bw, bh)), 640 / max(bw, bh))
+    return cv2.resize(prob, (int(bw * k), int(bh * k)), interpolation=cv2.INTER_LINEAR), k, box[0], box[1]
+
+
 @dataclass
 class FretFit:
     origin: np.ndarray      # punto del eje (px) con t = 0
