@@ -190,7 +190,7 @@ def analyze(path: Path, params: dict | None = None, *, media_sha: str | None = N
         return float(np.max(onsets[max(0, f - 2): f + 3, pi])) if f < onsets.shape[0] else 0.0
 
     events = analysis.build_events(raw, offset)
-    events = analysis.detect_techniques(events, onset_strength)
+    events = analysis.detect_techniques(events, onset_strength, analysis.contour_track(output["contour"], offset))
 
     prog("analyze", 0.45, "Calculando digitación")
     inst = fingering.Instrument(p["tuning"], p["capo"], p["frets"])
