@@ -263,6 +263,8 @@ Con lo de arriba, 1 de cada 4 notas de los videos caseros seguía sin ayuda del 
 | Fotos sin guitarra en las que marca un mástil con 5 trastes o más (708 que no entraron en el entrenamiento) | 3,2 % | 1,1 % |
 | Examen recortado en el traste 5: cuadros numerados | 63 % | 86,1 % |
 | … de esos, mal numerados | 40 de 716 | 1 de 976 |
+| 33 videos caseros enteros: cuadros clave numerados | 67 % | 79 % |
+| 28 de esos videos: notas en las que se ve la mano (de 4.546) | 3.525 | 3.925 |
 
 **Cinco arreglos en el código:**
 
@@ -274,7 +276,19 @@ Con lo de arriba, 1 de cada 4 notas de los videos caseros seguía sin ayuda del 
 
 **Qué no sirvió**: una red aparte que diga si lo marcado es un mástil o no (frena todos los inventados, pero también 2 de 123 tomas buenas), notar el video dado vuelta por la dirección de los dedos (encuentra 1 de cada 8), comprobar la numeración con las notas que suenan (los bends y las afinaciones distintas la confunden) y unir cuadros clave solo porque se parecen.
 
-Falta: medir todo esto con los tres videos de examen, en la Mac de Ulises.
+En las 178 notas leídas a ojo de esos videos, con las reglas para el sonido, la cuerda y el traste salen bien en 167 (con la red anterior, 169). Se gana una y se pierden tres, todas de un video de 320×240 en el que tres tomas quedan ahora con menos de 0,9 de confianza y usan solo el audio.
+
+**Los tres videos de examen**, medidos en la Mac de Ulises contra la tablatura en pantalla, con la misma guitarra separada y las mismas notas. No se usaron para ajustar nada y no se suben. Cuerda y traste exactos:
+
+| Video | Notas | PR 26, con las reglas para el sonido | PR 26 con el modelo de posición | Con las tres redes de este documento y el modelo de posición | Con las tres redes y las reglas |
+|---|---|---|---|---|---|
+| «Gravity» (cover) | 289 | 88 % | 99 % | **98,6 %** | 97,9 % |
+| Guthrie Govan, «Larry Carlton Style» (cover) | 265 | 81 % | 92 % | **95,1 %** | 94,3 % |
+| «Cliffs of Dover» (Mr. Tabs) | 841 | 42 % | 64 % | **90,6 %** | 92,0 % |
+
+- La mano se ve en todas las notas comparadas. En Mr. Tabs la cejuela queda fuera de cuadro desde los 45 s: antes de eso acierta el 95,5 %, y después, el 89,5 %. Quedan con número 3.694 de los 3.740 cuadros, en 7 tomas, ninguna dudosa.
+- Los errores que quedan son casi siempre la misma nota una cuerda al lado, 4 o 5 trastes corrida. En Mr. Tabs son 79: en 52 es la lectura de las yemas la que prefiere la otra cuerda, y en 27 las yemas aciertan pero pesa más el sonido o la secuencia.
+- El análisis del video tarda 324, 114 y 258 s en una MacBook Air M4, a 15 cuadros por segundo.
 
 ## Mirar el video por defecto (2026-12-23)
 
