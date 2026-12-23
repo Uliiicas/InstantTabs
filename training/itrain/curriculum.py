@@ -10,6 +10,9 @@ Nivel 3  dobles cuerdas (quintas, octavas, terceras, sextas) mezcladas con notas
 Nivel 4  acordes de 3 a 6 notas rasgueados o arpegiados que siguen sonando.
 Nivel 5  frases rápidas, melodía sobre notas que siguen sonando, legato y técnicas.
 Nivel 6  lo del nivel 5 con distorsión fuerte, reverberación, percusión y ruido.
+Nivel 12 solos con bends de todo tipo (rápidos, lentos, soltar, volver a subir, prebend, cuarto de
+         tono, vibrato arriba) entre frases rápidas y ligados; casi siempre con amplificador y a
+         veces banda (``electric.electrify``). Para aprender la curva de altura de los bends.
 
 La mitad de las notas de los niveles 3–6 siguen siendo sueltas: el objetivo es
 que el modelo aprenda a distinguir «una nota» de «varias a la vez», no a
@@ -29,6 +32,7 @@ LEVELS = {
     4: "Acordes",
     5: "Frases rápidas y polifonía",
     6: "Condiciones difíciles",
+    12: "Solos con bends",
 }
 
 SCALES = {
@@ -57,6 +61,8 @@ def fx_for(level: int, rng) -> dict:
     if level <= 4:
         return {"drive": 0.0 if rng.random() < 0.6 else rng.uniform(0.2, 0.9), "reverb": rng.uniform(0, 0.25),
                 "snr_db": rng.uniform(30, 60)}
+    if level == 12:  # amplificador, efectos y banda: los pone electric.electrify sobre la guitarra seca
+        return {"drive": 0.0, "reverb": 0.0, "snr_db": rng.uniform(35, 60), "body_p": 0.3, "electrify": True}
     if level == 5:
         return {"drive": 0.0 if rng.random() < 0.4 else rng.uniform(0.3, 1.2), "reverb": rng.uniform(0, 0.3),
                 "snr_db": rng.uniform(25, 50), "percussion": 0.0 if rng.random() < 0.7 else rng.uniform(0.05, 0.2)}
@@ -240,7 +246,57 @@ def level0(rng, total):
     return []
 
 
-GENERATORS = {0: level0, 1: level1, 2: level2, 3: level3, 4: level4, 5: level5, 6: level5}
+def bend_spec(rng, dur: float) -> dict:
+    """Forma de un bend de solo para ``synth.spec_curve``. La cantidad sale un poco corta o pasada, como
+    en una guitarra real; la subida dura de 30 a 400 ms."""
+    kind = rng.choice(["sube", "sube_suelta", "resube", "prebend", "cuarto"], p=[0.38, 0.22, 0.12, 0.13, 0.15])
+    amount = float(rng.choice([100, 200, 200, 200, 300])) * rng.uniform(0.85, 1.05)
+    if kind == "cuarto":
+        amount = rng.uniform(25, 65)
+    rise = float(np.exp(rng.uniform(np.log(0.03), np.log(0.4))))
+    rise = min(rise, 0.6 * dur)
+    start = rng.uniform(0.0, 0.3) * max(0.0, dur - rise)
+    shape = [str(rng.choice(["lin", "suave", "rapida"])) for _ in range(4)]
+    top = start + rise
+    if kind == "prebend":  # sube antes de pulsar y suelta sonando
+        hold = rng.uniform(0.05, 0.4) * dur
+        pts = [(0.0, amount), (hold, amount), (hold + rise, 0.0)]
+        top = 0.0
+    elif kind == "sube_suelta":
+        hold = rng.uniform(0.05, 0.45) * dur
+        pts = [(0.0, 0.0), (start, 0.0), (top, amount), (top + hold, amount), (top + hold + rise * rng.uniform(0.7, 1.6), 0.0)]
+    elif kind == "resube":  # sube, baja un poco o del todo y vuelve a subir sin pulsar de nuevo
+        hold = rng.uniform(0.04, 0.2) * dur
+        low = amount * rng.uniform(0.0, 0.6)
+        r2 = rise * rng.uniform(0.6, 1.4)
+        pts = [(0.0, 0.0), (start, 0.0), (top, amount), (top + hold, amount), (top + hold + r2, low),
+               (top + hold + 2 * r2, amount * rng.uniform(0.9, 1.03))]
+    else:
+        pts = [(0.0, 0.0), (start, 0.0), (top, amount)]
+    vib = None
+    if kind in ("sube", "resube", "prebend") and rng.random() < 0.5:
+        vib = (rng.uniform(15, 45), rng.uniform(4.0, 7.5), top + rng.uniform(0.03, 0.15))
+    return {"pts": pts, "shapes": shape[: len(pts) - 1], "vib": vib, "wobble": rng.uniform(0, 8),
+            "seed": int(rng.integers(1 << 30)), "kind": kind}
+
+
+def level12(rng, total):
+    notes = []
+    t = rng.uniform(0.05, 0.3)
+    while t < total - 0.3:
+        seg = rng.uniform(1.0, 3.0)
+        fast = rng.random() < 0.5
+        phrase = _melody(rng, t, min(total - 0.2, t + seg), tech_p=0.3, fast=fast)
+        for n in phrase:
+            # los bends se hacen en las cuerdas agudas (1–4) y en notas que duran algo
+            if n.dur >= 0.12 and n.string <= 4 and n.fret >= 2 and rng.random() < 0.45:
+                n.technique, n.curve = "bend", bend_spec(rng, n.dur)
+        notes += phrase
+        t += seg + (rng.uniform(0.1, 0.6) if rng.random() < 0.3 else 0.0)
+    return [n for n in notes if n.t < total - 0.05]
+
+
+GENERATORS = {0: level0, 1: level1, 2: level2, 3: level3, 4: level4, 5: level5, 6: level5, 12: level12}
 
 
 def make_clip(level: int, rng, total: float = 8.0):

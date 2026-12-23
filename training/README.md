@@ -304,3 +304,16 @@ python -m itrain.position evaluate datos/posicion modelos/posicion
 | GuitarSet 05, separada de una banda simulada (669) | 35 % | **88 %** |
 
 Límites de estas cifras en `docs/PRUEBAS.md`.
+## Modelo grande y guitarra principal (2026-12-22, en curso)
+
+- `realdata.py lead`: mezcla un «solo» de GuitarSet (o una DI de Guitar-TECHS)
+  con el «comp» de la misma pieza (−2 a −12 dB, otro amplificador) y a veces la
+  banda. La referencia es **solo la guitarra principal**, que puede tocar dobles
+  cuerdas o acordes. Nivel 11 (`lead_mix`). Con e3, en la prueba de estas mezclas
+  sale F1 0,49 (precisión 0,37): transcribe el acompañamiento.
+- `refiner.RefinerXL` (`--arch refiner_xl`): ≈230 000 parámetros (e3: 79 000),
+  contexto de ±0,5 s y ±2 octavas.
+- `train.py --device auto` usa la GPU de la Mac (MPS) o CUDA si hay, `--batch`
+  cambia el lote y cada 2000 pasos guarda `head_parcial.pt`.
+- `entrenar_mac.sh`: descarga, arma los datos, entrena, calibra y compara con e3
+  en una Mac con Apple Silicon (≈45 GB libres).

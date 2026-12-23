@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import math
 from dataclasses import dataclass
+from typing import NamedTuple
 
 import numpy as np
 
@@ -154,20 +155,32 @@ def _bend_in_curve(e: dict) -> dict | None:
 def contour_track(contour: np.ndarray, offset: float = 0.0):
     """Devuelve ``track(t0, t1, midi, below, above)``: la altura (semitonos sobre ``midi``) del pico del
     contorno del modelo en cada cuadro entre t0 y t1, buscando solo entre ``midi − below`` y
-    ``midi + above`` (NaN donde el contorno es débil), y los tiempos de esos cuadros."""
+    ``midi + above`` (NaN donde el contorno es débil), y los tiempos de esos cuadros.
+
+    El contorno tiene 3 bins por semitono; la altura se lee entre bins con una parábola sobre el pico y sus
+    dos vecinos (medido contra GuitarSet y Guitar-TECHS: el error típico baja de ≈10 a ≈7 cents y el peor
+    10 % con distorsión de 20 a 14). Hace falta para separar una nota afinada de una cuerda estirada."""
     from .transcribe import _frame_times, time_to_frame
 
-    n = contour.shape[0]
+    n, nb = contour.shape
     frame_t = _frame_times(n)
 
     def track(t0: float, t1: float, midi: int, below: int, above: int):
         f0, f1 = time_to_frame(t0 - offset, n), time_to_frame(t1 - offset, n) + 1
         lo = max(0, (midi - below - 21) * 3 - 1)
-        hi = min(contour.shape[1], (midi + above - 21) * 3 + 2)
+        hi = min(nb, (midi + above - 21) * 3 + 2)
         seg = np.asarray(contour[f0:f1, lo:hi], dtype=np.float32)
         if seg.size == 0:
             return np.zeros(0), np.zeros(0)
-        pos = (seg.argmax(axis=1) + lo - 1) / 3.0 + 21 - midi  # el centro de la nota es el bin 3·(midi−21)+1
+        rows = np.arange(f0, f0 + seg.shape[0])
+        k = seg.argmax(axis=1) + lo
+        y1 = np.asarray(contour[rows, k], dtype=np.float32)
+        y0 = np.where(k > 0, np.asarray(contour[rows, np.maximum(k - 1, 0)], dtype=np.float32), 0.0)
+        y2 = np.where(k + 1 < nb, np.asarray(contour[rows, np.minimum(k + 1, nb - 1)], dtype=np.float32), 0.0)
+        den = y0 - 2.0 * y1 + y2
+        safe = np.where(den < 0, den, -1.0)
+        d = np.where(den < 0, np.clip(0.5 * (y0 - y2) / safe, -0.5, 0.5), 0.0)
+        pos = (k + d - 1) / 3.0 + 21 - midi  # el centro de la nota es el bin 3·(midi−21)+1
         pos[seg.max(axis=1) <= 0.2] = np.nan
         return pos, frame_t[f0:f0 + len(pos)] + offset
 
@@ -176,35 +189,105 @@ def contour_track(contour: np.ndarray, offset: float = 0.0):
 
 CB_LOOKAHEAD = 0.35   # s después del final de la nota en que todavía puede seguir estirada
 CB_TARGET_BACK = 0.30  # s antes de una nota de llegada donde se busca la cuerda sin estirar
+CB_RELEASE_BACK = 0.60  # s antes de una nota «de vuelta» (la cuerda que se suelta) donde se busca el bend
 CB_MAX_CLIMB = 40     # cuadros (~0,46 s) que puede tardar la subida
 CB_MIN_HOLD = 4       # cuadros arriba para que cuente como bend
 CB_MIN_BASE = 2       # cuadros en la nota pisada antes de subir
+CB_MIN_BASE_SLIDE = 3  # ... si el modelo ya lo vio como slide (un slide arranca moviéndose)
+CB_MAX_RELEASE = 10   # cuadros (~0,12 s) que puede tardar en volver a la nota pisada al soltar
+CB_GRID_ON = 0.12     # semitonos: hasta acá de la grilla la nota está afinada
+CB_GRID_OFF = 0.2     # desde acá la altura no es una nota pisada: cuerda estirada (o en camino)
+CB_ARRIVAL_ONSET = 0.3  # ataque del modelo arriba desde el que una llegada a un semitono justo es otra nota
 
 
-def _climb(pos: np.ndarray):
-    """Busca en ``pos`` (semitonos sobre la nota pisada, NaN = sin altura) una subida continua desde 0 que se
-    queda arriba. Devuelve ``(inicio, último cuadro abajo, llegada, fin arriba, altura)`` o None.
+class Climb(NamedTuple):
+    start: int      # primer cuadro de la nota pisada
+    base_end: int   # último cuadro antes de empezar a subir
+    arrive: int     # primer cuadro arriba
+    top_end: int    # último cuadro arriba
+    top: float      # semitonos sobre la nota pisada
+    release: int    # cuadro en que vuelve a la nota pisada al soltar (−1 si no se ve)
 
-    Lo que separa un bend de un ligado, una escala o un slide es el camino: la cuerda estirada pasa por
-    alturas que no son semitonos (≈+0,3, +0,7, +1,3, +1,7) y, ya arriba, suele quedar un poco desafinada. Las
-    notas nuevas saltan de un semitono justo al siguiente, con a lo sumo un cuadro borroso en el medio.
-    """
+
+def _grid_dev(v, tune: float):
+    a = np.asarray(v, dtype=float) - tune
+    return np.abs(a - np.round(a))
+
+
+def _tuning(events: list[dict], track) -> float:
+    """Desvío de afinación de la toma (semitonos): mediana de la altura fina al principio de las notas que
+    duran algo. Una guitarra afinada un poco baja deja todas las notas en −0,2; sin esto parecerían estiradas."""
+    vals: list[float] = []
+    for e in events:
+        if e["dur"] < 0.1:
+            continue
+        pos, _ = track(e["t"] + 0.03, e["t"] + min(e["dur"], 0.25), e["midi"], 1, 1)
+        v = pos[~np.isnan(pos)]
+        vals.extend(v[np.abs(v) <= 0.45].tolist())
+    return float(np.clip(np.median(vals), -0.35, 0.35)) if len(vals) >= 40 else 0.0
+
+
+def _base_runs(pos: np.ndarray, min_base: int = CB_MIN_BASE):
+    """Tramos donde la cuerda está sin estirar: ≥ CB_MIN_BASE cuadros a ±0,45 de la nota y parejos. Devuelve
+    (inicio, fin, nivel); el nivel es la altura real de la nota pisada (una nota apretada de más, o un bend que
+    ya arranca en el ataque, la deja en +0,2/+0,3)."""
     n = len(pos)
     ok = ~np.isnan(pos)
-    p = pos
     i = 0
     while i < n:
-        if not (ok[i] and abs(p[i]) <= 0.2):
+        if not (ok[i] and abs(pos[i]) <= 0.45):
             i += 1
             continue
-        start = i
-        while i + 1 < n and ok[i + 1] and abs(p[i + 1]) <= 0.2:
+        start, first = i, pos[i]
+        while i + 1 < n and ok[i + 1] and abs(pos[i + 1]) <= 0.45 and abs(pos[i + 1] - first) <= 0.3:
             i += 1
         j = i
         i += 1
-        if j - start + 1 < CB_MIN_BASE:
+        if j - start + 1 < min_base:
             continue
-        # subida: cuadros que no bajan ni saltan más de un semitono, hasta asentarse arriba (3 cuadros parejos)
+        level = float(np.median(pos[start:j + 1]))
+        while j > start and abs(pos[j] - level) > 0.15:  # los últimos cuadros ya pueden estar subiendo
+            j -= 1
+        if j - start + 1 >= min_base:
+            yield start, j, level
+
+
+def _release(p: np.ndarray, top_end: int) -> int:
+    """¿Vuelve la cuerda a la nota pisada después de quedarse arriba? Devuelve el cuadro en que llega abajo
+    (−1 si no vuelve en CB_MAX_RELEASE cuadros)."""
+    n = len(p)
+    f, holes, prev = top_end + 1, 0, p[top_end]
+    while f < n and f - top_end <= CB_MAX_RELEASE:
+        q = p[f]
+        if np.isnan(q):
+            holes += 1
+            if holes > 2:
+                break
+        else:
+            if q > prev + 0.35:
+                break  # vuelve a subir antes de llegar abajo
+            if q <= 0.4:
+                return f if q >= -0.45 else -1
+            prev = q
+        f += 1
+    return -1
+
+
+def _climb(pos: np.ndarray, tune: float = 0.0, onset=None, min_base: int = CB_MIN_BASE) -> Climb | None:
+    """Busca en ``pos`` (semitonos sobre la nota pisada, NaN = sin altura) una subida desde la nota pisada que
+    se queda arriba. La altura del bend se mide desde donde estaba la nota pisada; lo que es o no una nota
+    afinada se mide contra la grilla de la toma (``tune`` = desvío de afinación).
+
+    Lo que separa un bend de un ligado, una escala o un slide es el camino: la cuerda estirada pasa por
+    alturas que no son semitonos y, ya arriba, suele quedar un poco desafinada. Las notas nuevas saltan de un
+    semitono justo al siguiente, con a lo sumo un cuadro borroso en el medio. Si la subida llega a un semitono
+    justo, además tiene que no haber ataque arriba o verse cómo se suelta la cuerda (``onset(cuadro, semitonos)``
+    da el ataque del modelo; sin él no se mira).
+    """
+    n = len(pos)
+    for start, j, b in _base_runs(pos, min_base):
+        p = pos - b
+        # subida: cuadros que no bajan, hasta asentarse arriba (3 cuadros parejos)
         prev, f, holes, arrive = p[j], j + 1, 0, -1
         path = [p[j]]
         while f < n and f - j <= CB_MAX_CLIMB:
@@ -215,49 +298,76 @@ def _climb(pos: np.ndarray):
                     break
                 f += 1
                 continue
-            if q < prev - 0.35 or q - prev > 1.05 or q < -0.25:
+            step = q - prev
+            # baja, o salta más de un semitono en un cuadro: es otra nota (con distorsión los bends muy rápidos
+            # también saltan así, pero desde el contorno solo no se pueden separar de un ligado)
+            if q < prev - 0.35 or q < -0.3 or step > 1.15:
                 break
-            on_grid = abs(q - round(q)) <= 0.1 and abs(prev - round(prev)) <= 0.1
-            if on_grid and q - prev >= 0.9:
-                break  # de un semitono justo al otro: es otra nota
+            if 0.85 <= step <= 1.15 and _grid_dev(q + b, tune) <= CB_GRID_ON and _grid_dev(prev + b, tune) <= CB_GRID_ON:
+                break  # de un semitono justo al siguiente: es otra nota
             path.append(q)
             prev = q
             w = p[f:f + 3]
-            if q >= 0.8 and len(w) == 3 and not np.any(np.isnan(w)) and float(np.ptp(w)) <= 0.35:
+            if q >= 0.75 and len(w) == 3 and not np.any(np.isnan(w)) and float(np.ptp(w)) <= 0.35:
                 arrive = f
                 break
             f += 1
         if arrive < 0:
             continue
-        # arriba: mientras no se aleje más de 0,4 del nivel al que llegó
+        # arriba: mientras no baje más de 0,4 del nivel al que llegó (un cuadro suelto que se escapa no corta);
+        # si sigue subiendo (bends lentos que paran a mitad de camino) la altura es el nivel más alto en que se queda
         level = float(np.median(p[arrive:arrive + 3]))
-        run_end, miss = arrive, 0
-        while run_end + 1 < n:
-            q = p[run_end + 1]
-            if np.isnan(q):
-                miss += 1
-                if miss > 2:
-                    break
-            elif abs(q - level) > 0.4:
+        top_end, miss, last = arrive, 0, level
+
+        def inside(q, last):
+            return not np.isnan(q) and level - 0.4 <= q <= 3.4 and abs(q - last) <= 1.05
+
+        while top_end + 1 < n:
+            q = p[top_end + 1]
+            if np.isnan(q) or not inside(q, last):
+                nxt = p[top_end + 2] if top_end + 2 < n else np.nan
+                if miss < 2 and (np.isnan(q) or inside(nxt, last)):
+                    miss += 1
+                    top_end += 1
+                    continue
                 break
-            else:
-                miss = 0
-            run_end += 1
-        held = p[arrive:run_end + 1]
-        held = held[~np.isnan(held)]
+            miss = 0
+            last = q
+            top_end += 1
+        while top_end > arrive and not inside(p[top_end], level):
+            top_end -= 1  # no termina en un cuadro escapado
+        up = p[arrive:top_end + 1]
+        valid = up[~np.isnan(up)]
+        if len(valid) < CB_MIN_HOLD:
+            continue
+        smooth = np.array([np.median(valid[k:k + 3]) for k in range(max(1, len(valid) - 2))])
+        held = valid[np.abs(valid - float(np.max(smooth))) <= 0.4]
         if len(held) < CB_MIN_HOLD:
             continue
         top = float(np.median(held))
         if top > 3.4 or top < 0.7:
             continue
         climb = np.array(path[1:-1]) if len(path) > 2 else np.zeros(0)
-        off = np.abs(climb - np.round(climb)) > 0.15
-        mid = int(np.sum(off & (climb > 0.15) & (climb < top - 0.15)))
-        mid_hi = int(np.sum(off & (climb > 0.5) & (climb < top - 0.15)))
-        off_hold = float(np.mean(np.abs(held - np.round(held)) > 0.15))
+        off = (_grid_dev(climb + b, tune) >= CB_GRID_OFF) & (climb > 0.15) & (climb < top - 0.15)
+        mid = int(np.sum(off))
+        mid_hi = int(np.sum(off & (climb > 0.5)))
+        span = float(np.ptp(climb[off])) if mid else 0.0
+        off_hold = float(np.mean(_grid_dev(held + b, tune) >= CB_GRID_OFF))
+        top_dev = float(_grid_dev(top + b, tune))
         size = int(np.clip(round(top), 1, 3))
-        if (size >= 2 and mid_hi >= 1 and mid >= 2) or (mid >= 1 and off_hold >= 0.3):
-            return start, j, arrive, run_end, top
+        rel = _release(p, top_end)
+        # camino por alturas que no son semitonos (en la mitad de arriba si sube un tono o más), o arriba desafinado
+        ok = (size >= 2 and mid_hi >= 1 and mid >= 2) or (mid >= 1 and top_dev >= CB_GRID_OFF and off_hold >= 0.4)
+        # subida lenta y pareja hasta un semitono justo: pasa por muchas alturas intermedias (un ligado o una
+        # escala saltan, con a lo sumo un par de cuadros borrosos a la misma altura)
+        ok = ok or (mid >= 4 and mid_hi >= 2 and span >= 0.3)
+        if ok and onset is not None and top_dev < CB_GRID_ON and rel < 0:
+            # llega a un semitono justo, con ataque propio y sin soltar: es la nota siguiente de una escala o un
+            # slide (en las escalas de Guitar-TECHS el contorno también se desliza entre dos notas seguidas), no la
+            # cuerda estirada; los bends reales, aun con un ataque falso del modelo arriba, se sueltan
+            ok = float(onset(arrive, size)) < CB_ARRIVAL_ONSET
+        if ok:
+            return Climb(start, j, arrive, top_end, top, rel if rel >= 0 else -1)
     return None
 
 
@@ -266,33 +376,70 @@ def _contour_curve(pos: np.ndarray, times: np.ndarray, t0: float, upto: int) -> 
             for f in range(min(upto + 1, len(pos))) if not np.isnan(pos[f]) and times[f] >= t0 - 1e-6]
 
 
-def _contour_bends(events: list[dict], track) -> list[dict]:
+def _contour_bends(events: list[dict], track, strength=None) -> list[dict]:
     """Bends que se ven en el contorno del modelo aunque las notas salgan partidas. Primero desde una nota
     pisada que sube; después desde notas «de llegada» sin la nota pisada (el modelo, con distorsión, muchas
-    veces solo escribe la altura a la que llega la cuerda): esas pasan a la nota pisada con su bend."""
+    veces solo escribe la altura a la que llega la cuerda): esas pasan a la nota pisada con su bend. Por último
+    desde notas «de vuelta»: el modelo a veces solo escribe la nota cuando la cuerda se suelta."""
     gone: set[int] = set()
+    tune = _tuning(events, track)
 
-    def absorb(i: int, e: dict, t_until: float) -> None:
+    def onset_for(times, base: int):
+        if strength is None:
+            return None
+        return lambda k, up: strength(float(times[k]), base + up)
+
+    def absorb(i: int, e: dict, t_until: float, t_release: float | None, t_stop: float = np.inf) -> None:
         for j in range(i + 1, len(events)):
             x = events[j]
-            if x["t"] > t_until:
+            if x["t"] > t_until + 0.06 or x["t"] >= t_stop - 0.005:
                 break
-            if j not in gone and j != i and 1 <= x["midi"] - e["midi"] <= 3 and x["t"] >= e["t"] + 0.02:
+            if j in gone or j == i or x["t"] < e["t"] + 0.02:
+                continue
+            up = x["midi"] - e["midi"]
+            # las alturas de la cuerda estirada, y la nota que el modelo escribe al soltarla
+            if (1 <= up <= 3 and x["t"] <= t_until) or (up == 0 and t_release is not None and abs(x["t"] - t_release) <= 0.06):
                 gone.add(j)
                 e["confidence"] = round(max(e["confidence"], x["confidence"]), 3)
+                if up == 0:
+                    e["dur"] = round(max(e["t"] + e["dur"], x["t"] + x["dur"]) - e["t"], 4)
 
-    def mark(i: int, e: dict, pos, times, c) -> None:
-        start, _, arrive, run_end, top = c
-        t_end = float(times[run_end])
-        absorb(i, e, t_end + 0.03)
+    def mark(i: int, e: dict, pos, times, c: Climb) -> None:
+        size = int(np.clip(round(c.top), 1, 3))
+        t_stop = np.inf
+        if strength is not None:
+            # una nota a la altura de arriba con ataque propio bastante después de llegar: se volvió a pulsar (o es
+            # esa nota pisada, tocada después del bend); el bend termina ahí y esa nota queda
+            t_arr = float(times[c.arrive])
+            for j in range(i + 1, len(events)):
+                x = events[j]
+                if x["t"] > float(times[c.top_end]) + 0.03:
+                    break
+                if (j not in gone and x["midi"] - e["midi"] == size and x["t"] > t_arr + 0.1
+                        and strength(x["t"], x["midi"]) >= BEND_MAX_ONSET):
+                    cut = int(np.searchsorted(times, x["t"])) - 1
+                    c = c._replace(top_end=max(c.arrive, min(c.top_end, cut)), release=-1)
+                    t_stop = x["t"]
+                    break
+        end = c.release if c.release >= 0 else c.top_end
+        t_end = float(times[end])
+        t_rel = float(times[c.release]) if c.release >= 0 else None
         e["dur"] = round(max(e["t"] + e["dur"], t_end) - e["t"], 4)
-        e["pitchCurve"] = _contour_curve(pos, times, e["t"], run_end)
-        e["techniques"] = [t for t in e["techniques"] if t["type"] != "vibrato"]
-        e["techniques"].append({"type": "bend", "cents": int(np.clip(round(top), 1, 3) * 100), "confidence": 0.55,
-                                "estimated": True, "at": round(float(times[arrive]) - e["t"], 3)})
+        absorb(i, e, float(times[c.top_end]) + 0.03, t_rel, t_stop)
+        e["pitchCurve"] = _contour_curve(pos, times, e["t"], end)
+        e["techniques"] = [t for t in e["techniques"] if t["type"] not in ("vibrato", "hammer", "pull")]
+        e["techniques"].append({"type": "bend", "cents": size * 100, "confidence": 0.55,
+                                "estimated": True, "at": round(float(times[c.arrive]) - e["t"], 3)})
+        if c.release >= 0:
+            e["techniques"].append({"type": "release", "confidence": 0.5, "estimated": True,
+                                    "at": round(float(times[c.top_end]) - e["t"], 3)})
 
     def busy(e: dict) -> bool:
         return any(t["type"] in ("bend", "slide_up", "slide_down", "release") for t in e["techniques"])
+
+    def written(i: int, midi: int, t: float) -> bool:
+        return any(j not in gone and events[j]["midi"] == midi and abs(events[j]["t"] - t) < 0.15
+                   for j in range(max(0, i - 8), i))
 
     # a) la nota pisada está y sube
     for i, e in enumerate(events):
@@ -302,9 +449,9 @@ def _contour_bends(events: list[dict], track) -> list[dict]:
         if slide is not None:
             # notas de paso cortas que suben: si la altura sube de forma continua es un bend, no un slide
             base = int(slide["fromMidi"])
-            pos, times = track(e["t"], e["t"] + e["dur"], base, 0, 3)
-            c = _climb(pos)
-            if c is not None and int(np.clip(round(c[4]), 1, 3)) == e["midi"] - base:
+            pos, times = track(e["t"], e["t"] + e["dur"] + CB_LOOKAHEAD, base, 0, 3)
+            c = _climb(pos, tune, onset_for(times, base), CB_MIN_BASE_SLIDE)
+            if c is not None and int(np.clip(round(c.top), 1, 3)) == e["midi"] - base:
                 e["techniques"].remove(slide)
                 e["midi"] = base
                 e["id"] = stable_id("n", round(e["t"] * 1000), base)
@@ -313,9 +460,9 @@ def _contour_bends(events: list[dict], track) -> list[dict]:
         if busy(e):
             continue
         pos, times = track(e["t"], e["t"] + e["dur"] + CB_LOOKAHEAD, e["midi"], 0, 3)
-        c = _climb(pos)
+        c = _climb(pos, tune, onset_for(times, e["midi"]))
         # la subida tiene que arrancar dentro de la nota, no en la siguiente
-        if c is not None and float(times[c[1]]) <= e["t"] + e["dur"] + 0.03:
+        if c is not None and float(times[c.base_end]) <= e["t"] + e["dur"] + 0.03:
             mark(i, e, pos, times, c)
 
     # b) solo está la nota de llegada: se busca la cuerda sin estirar justo antes
@@ -325,24 +472,49 @@ def _contour_bends(events: list[dict], track) -> list[dict]:
         for up in (2, 1, 3):
             base = x["midi"] - up
             t0 = x["t"] - CB_TARGET_BACK
-            pos, times = track(t0, x["t"] + min(x["dur"], 0.5), base, 0, 3)
-            c = _climb(pos)
-            if c is None or int(np.clip(round(c[4]), 1, 3)) != up:
+            pos, times = track(t0, x["t"] + min(x["dur"], 0.5) + CB_LOOKAHEAD * 0.5, base, 0, 3)
+            c = _climb(pos, tune, onset_for(times, base))
+            if c is None or int(np.clip(round(c.top), 1, 3)) != up:
                 continue
-            t_arrive = float(times[c[2]])
+            t_arrive = float(times[c.arrive])
             if not (x["t"] - 0.25 <= t_arrive <= x["t"] + 0.1):
                 continue
             # si la nota pisada sí está escrita, ya se miró en (a)
-            if any(j not in gone and events[j]["midi"] == base and abs(events[j]["t"] - float(times[c[0]])) < 0.15
-                   for j in range(max(0, i - 8), i)):
+            if written(i, base, float(times[c.start])):
                 break
-            t_start = max(float(times[c[0]]), t0)
+            t_start = max(float(times[c.start]), t0)
             x["dur"] = round(x["t"] + x["dur"] - t_start, 4)
             x["t"] = round(t_start, 4)
             x["midi"] = base
             x["id"] = stable_id("n", round(x["t"] * 1000), base)
             mark(i, x, pos, times, c)
             break
+
+    # c) solo está la nota de vuelta: la cuerda pisada, estirada y soltada antes de que el modelo escriba nada
+    for i, x in enumerate(events):
+        if i in gone or busy(x):
+            continue
+        t0 = x["t"] - CB_RELEASE_BACK
+        pos, times = track(t0, x["t"] + 0.1, x["midi"], 0, 3)
+        c = _climb(pos, tune, onset_for(times, x["midi"]))
+        if c is None or c.release < 0 or abs(float(times[c.release]) - x["t"]) > 0.06:
+            continue
+        t_start = float(times[c.start])
+        if written(i, x["midi"], t_start) or any(
+                j not in gone and events[j]["t"] + events[j]["dur"] > t_start + 0.03 and events[j]["midi"] == x["midi"]
+                for j in range(max(0, i - 8), i)):
+            continue
+        x["dur"] = round(x["t"] + x["dur"] - t_start, 4)
+        x["t"] = round(t_start, 4)
+        x["id"] = stable_id("n", round(x["t"] * 1000), x["midi"])
+        # las alturas estiradas que el modelo sí escribió entre medio
+        for j in range(max(0, i - 8), i):
+            y = events[j]
+            if j not in gone and 1 <= y["midi"] - x["midi"] <= 3 and y["t"] >= t_start - 0.02 and not busy(y):
+                gone.add(j)
+        mark(i, x, pos, times, Climb(c.start, c.base_end, c.arrive, c.top_end, c.top, -1))
+        x["techniques"].append({"type": "release", "confidence": 0.5, "estimated": True,
+                                "at": round(float(times[c.top_end]) - x["t"], 3)})
 
     out = [e for i, e in enumerate(events) if i not in gone]
     out.sort(key=lambda e: (e["t"], e["midi"]))
@@ -425,7 +597,9 @@ def detect_techniques(events: list[dict], onset_strength=None, contour_track=Non
             stretched = -0.03 <= gap <= BEND_MAX_GAP and st < BEND_MAX_ONSET and tail_up
             # La nota de arriba de un bend no se vuelve a pulsar: con ataque propio es la nota siguiente de
             # una escala, y la subida del final es su contorno que se cuela.
-            if 1 <= interval <= 3 and st < BEND_MAX_ONSET and ((abs(gap) < 0.03 and rising_tail) or stretched):
+            # (con el contorno del modelo esto lo resuelve _contour_bends, que mira la altura fina)
+            if (contour_track is None and 1 <= interval <= 3 and st < BEND_MAX_ONSET
+                    and ((abs(gap) < 0.03 and rising_tail) or stretched)):
                 bend_cents = interval * 100
                 _append_curve(e, nxt, bend_cents)
                 e["techniques"].append({"type": "bend", "cents": bend_cents, "confidence": 0.6, "estimated": True,
@@ -443,7 +617,7 @@ def detect_techniques(events: list[dict], onset_strength=None, contour_track=Non
 
     # 2b) Bends dentro de una sola nota: la curva sube de forma sostenida (no oscila como un vibrato)
     for e in events:
-        if any(t["type"] in ("bend", "slide_up") for t in e["techniques"]):
+        if any(t["type"] in ("bend", "slide_up") for t in e["techniques"]) or contour_track is not None:
             continue
         b = _bend_in_curve(e)
         if b is not None:
@@ -453,7 +627,7 @@ def detect_techniques(events: list[dict], onset_strength=None, contour_track=Non
     #     reales con distorsión: el modelo escribe un ataque cada vez que la cuerda llega arriba, o solo la
     #     nota de llegada).
     if contour_track is not None:
-        events = _contour_bends(events, contour_track)
+        events = _contour_bends(events, contour_track, strength)
 
     # 3) Vibrato y slide de entrada por nota
     for e in events:

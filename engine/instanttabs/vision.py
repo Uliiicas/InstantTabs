@@ -11,18 +11,21 @@ Todo es local y por CPU:
   La calibración manual del proyecto, si existe, sustituye a la detección.
 * **Mano** (MediaPipe Hand Landmarker, Apache-2.0, modelo ``hand_landmarker.task``): 21
   puntos por mano. La mano que pisa es la que tiene las yemas sobre el diapasón; las yemas
-  se llevan al plano del mástil para obtener traste y cuerda continuos.
+  se llevan al plano del mástil para obtener traste y cuerda continuos. Con la red propia
+  (``hand_net``) las yemas de la mano que pisa salen de una segunda pasada sobre el mástil ya
+  enderezado, y MediaPipe queda para la otra mano (tapping).
 * **Fusión**: para cada nota se toma el cuadro del ataque y se calcula un coste visual por
   candidato (cuerda, traste) que se suma al optimizador de digitación. Si la mano no se ve,
   la nota queda solo con el audio y se avisa.
 """
 from __future__ import annotations
 
+import bisect
 import itertools
 import math
 import os
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
 
@@ -74,8 +77,12 @@ def status() -> dict:
         msg = "Faltan OpenCV o MediaPipe: instala engine/requirements-vision.txt (./iniciar.sh --vision)."
     elif mp is None:
         msg = "Falta el modelo de mano (engine/models/hand_landmarker.task): ./iniciar.sh --vision lo descarga."
-    from . import neck_learned
+    from . import hand_net, neck_learned
 
+    neck = "modelo aprendido" if neck_learned.available() else "OpenCV"
+    hand = "red de la mano que pisa + " if hand_net.available() else ""
+    return {"ok": ok, "detector": f"{hand}MediaPipe Hand Landmarker + mástil {neck}", "message": msg,
+            "manualCalibration": True}
     learned = neck_learned.available()
     neck = "modelo aprendido" if learned else "OpenCV"
     # ``learnedNeck``: la interfaz solo propone mirar el video si está el detector aprendido; el de
@@ -133,6 +140,7 @@ class NeckFit:
     height: int
     source: str = "auto"     # auto | manual
     t: float = 0.0
+    certainty: float | None = None   # confianza ya calculada (numeración con todo el video)
 
     def normalized(self) -> list[list[float]]:
         s = np.diag([1 / self.width, 1 / self.height, 1.0])
@@ -143,6 +151,8 @@ class NeckFit:
     def confidence(self) -> float:
         if self.source == "manual":
             return 0.9
+        if self.certainty is not None:
+            return self.certainty
         return float(np.clip((self.frets - 3) / 8, 0, 1) * (0.85 if self.nut else 0.7) + 0.1 * self.nut)
 
 
@@ -576,6 +586,7 @@ class HandObs:
     score: float
     handedness: str
     tap: list = field(default_factory=list)  # [[traste, cuerda], …] de la mano que pulsa si apoya en el diapasón
+    conf: list = field(default_factory=list)  # confianza de cada yema; solo con la red de la mano (``hand_net``)
 
 
 def wrist_x(landmarks, fit: "NeckFit") -> float:
@@ -719,6 +730,7 @@ class VisualTrack:
     necks: list = field(default_factory=list)   # [NeckFit]
     hands: list = field(default_factory=list)   # [HandObs]
     calibration: bool = False
+    hand_net: bool = False   # las yemas salen de la red de la mano (con confianza) y no de MediaPipe
 
     def neck_at(self, t: float) -> NeckFit | None:
         """Mástil del cuadro clave más cercano. Uno automático solo vale hasta ``NECK_HOLD``
@@ -736,25 +748,27 @@ class VisualTrack:
             "width": self.width,
             "height": self.height,
             "source": "manual" if self.calibration else "auto",
+            "handNet": self.hand_net,
             "necks": [{"t": round(f.t, 3), "H": f.normalized(), "confidence": round(f.confidence, 2),
                        "frets": f.frets, "nut": f.nut, "source": f.source} for f in self.necks],
             "hands": [{"t": round(o.t, 3), "tips": [[round(a, 4), round(b, 4)] for a, b in o.tips_img],
-                       "neck": o.tips_neck, "onNeck": o.on_neck, "tap": o.tap} for o in self.hands],
+                       "neck": o.tips_neck, "onNeck": o.on_neck, "tap": o.tap,
+                       **({"conf": o.conf} if o.conf else {})} for o in self.hands],
         }
-
 
     @classmethod
     def from_json(cls, d: dict) -> "VisualTrack":
         w, h = int(d.get("width") or 1), int(d.get("height") or 1)
-        tr = cls(float(d.get("fps") or 15), w, h, calibration=d.get("source") == "manual")
+        tr = cls(float(d.get("fps") or 15), w, h, calibration=d.get("source") == "manual",
+                 hand_net=bool(d.get("handNet")))
         sc = np.diag([w, h, 1.0])
         for f in d.get("necks", []):
             hm = sc @ np.array(f["H"], float)
             tr.necks.append(NeckFit(hm / hm[2, 2], 0.0, int(f.get("frets", 0)), bool(f.get("nut")), w, h,
-                                    f.get("source", "auto"), float(f["t"])))
+                                    f.get("source", "auto"), float(f["t"]), f.get("confidence")))
         for o in d.get("hands", []):
             tr.hands.append(HandObs(float(o["t"]), o.get("tips", []), o.get("neck", []), bool(o.get("onNeck")), 1.0, "",
-                                    o.get("tap", [])))
+                                    o.get("tap", []), o.get("conf", [])))
         return tr
 
 
@@ -861,21 +875,131 @@ def _hand_obs(t: float, hands: list, fit: NeckFit, n_strings: int) -> HandObs:
     return obs
 
 
+def _drop_backwards(fits: list, run_of, frames: list) -> None:
+    """Quita los mástiles numerados al revés: los que dejan una muñeca sobre el clavijero (ver
+    ``BEHIND_NUT_X``). Decide la mayoría de los cuadros de cada toma (``run_of``), porque el detector
+    de manos se equivoca en algún cuadro suelto y el mástil de una toma se numera todo junto."""
+    votes: dict[int, list[bool]] = {}
+    for fit, run, (_, hands) in zip(fits, run_of, frames):
+        if fit is not None and hands:
+            votes.setdefault(run, []).append(any(wrist_x(lms, fit) < BEHIND_NUT_X for lms, _, _ in hands))
+    bad = {run for run, v in votes.items() if 2 * sum(v) > len(v)}
+    for i, run in enumerate(run_of):
+        if run in bad:
+            fits[i] = None
+
+
+FIRST_PASS = 0.85   # parte del avance que se muestra para la primera pasada cuando hay una segunda
+
+
+def _neck_pixels(fit: NeckFit) -> float:
+    """Largo de la escala (cejuela a puente) en píxeles del cuadro analizado."""
+    a, b = nm.apply(fit.H, [[0.0, 0.0], [nm.fret_x(12), 0.0]])
+    return 2 * float(np.hypot(*(b - a)))
+
+
+def _look_at_hand(path: Path, track: VisualTrack, fits: list, *, start: float, end: float | None, n_strings: int,
+                  progress=None, cancel=None) -> list:
+    """Segunda pasada sobre el video: en cada cuadro con mástil (``fits``) la red de la mano ubica las
+    cuatro yemas sobre el mástil enderezado. Se lee con toda la resolución que haga falta para que el
+    mástil se vea con el detalle que espera la red. Devuelve un ``HandObs`` por cuadro, o ``None``."""
+    from . import hand_net
+
+    out: list = [None] * len(fits)
+    sizes = [_neck_pixels(f) for f in fits if f is not None]
+    if not sizes:
+        return out
+    width = hand_net.frame_width(track.width, float(np.median(sizes)), media.probe(path).width)
+    views: list = []
+    where: list = []
+
+    def flush():
+        xy, conf = hand_net.points(hand_net.look(np.stack(views))[0][:, list(hand_net.TIPS)])
+        for (i, t), p, c in zip(where, xy, conf):
+            f = fits[i]
+            img = nm.apply(f.H, p) / [f.width, f.height]
+            sure = float(c.mean())
+            out[i] = HandObs(t, img.tolist(), hand_net.fret_string(p, n_strings).round(3).tolist(),
+                             sure >= hand_net.MIN_CONF, sure, "", conf=c.round(3).tolist())
+        views.clear()
+        where.clear()
+
+    for i, (t, rgb) in enumerate(iter_frames(path, track.fps, width, start, end, cancel)):
+        if i >= len(fits):
+            break
+        if fits[i] is not None:
+            f = fits[i]
+            views.append(hand_net.view(rgb, np.diag([rgb.shape[1] / f.width, rgb.shape[0] / f.height, 1.0]) @ f.H))
+            where.append((i, t))
+            if len(views) == 16:
+                flush()
+        if progress and i % 10 == 0:
+            progress("vision", FIRST_PASS + (0.99 - FIRST_PASS) * i / len(fits), "Mirando de cerca la mano que pisa")
+    if views:
+        flush()
+    return out
+
+
+TURN_DOUBT = 0.45   # si en una toma la red de la mano duda más que esto, se prueba con las cuerdas al revés
+TURN_LEAD = 0.15    # y se le cree solo si así está bastante más segura
+TURN_FRAMES = 24    # cuadros para decidir una toma por sí sola; una más corta sigue al resto del video
+
+
+def _right_side_up(fits: list, looks: list, run_of, look) -> set:
+    """Da vuelta las cuerdas en las tomas filmadas desde el lado del guitarrista. El mástil se ubica
+    suponiendo que las graves quedan arriba en el cuadro; ahí quedan abajo, los trastes salen bien y las
+    cuerdas al revés. Lo nota la red de la mano: con el mástil invertido casi no reconoce la mano. Cambia
+    ``fits`` y ``looks`` (``look(fits)`` vuelve a mirar el video) y devuelve las tomas que cambió."""
+    runs: dict[int, list[int]] = {}
+    for i, (o, run) in enumerate(zip(looks, run_of)):
+        if o is not None:
+            runs.setdefault(run, []).append(i)
+    whole = [i for own in runs.values() for i in own]
+    runs = {run: own if len(own) >= TURN_FRAMES else whole for run, own in runs.items()}
+
+    def sure(obs, own):
+        return float(np.mean([obs[i].score if obs[i] is not None else 0.0 for i in own]))
+
+    doubt = {run: sure(looks, own) for run, own in runs.items()}
+    doubt = {run: s for run, s in doubt.items() if s < TURN_DOUBT}
+    if not doubt:
+        return set()
+    again = {i for run in doubt for i in runs[run]}
+    back = look([_turned(f) if i in again else None for i, f in enumerate(fits)])
+    bad = {run for run, s in doubt.items() if sure(back, runs[run]) > s + TURN_LEAD}
+    for i, run in enumerate(run_of):
+        if run in bad and back[i] is not None:
+            fits[i], looks[i] = _turned(fits[i]), back[i]
+    return bad
+
+
+def _turned(fit: NeckFit) -> NeckFit:
+    return replace(fit, H=fit.H @ np.diag([1.0, -1.0, 1.0]))
+
+
 def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n_strings: int = 6,
                   calibration: dict | None = None, fps: float = 15.0, width: int = 960,
                   neck_every: float = NECK_EVERY, progress=None, cancel=None) -> VisualTrack:
-    """Dos pasadas: (1) mástil cada ``neck_every`` s y manos en cada cuadro; (2) el mástil se
-    suaviza, se interpola al instante de cada cuadro y recién ahí se ubican los dedos."""
+    """Primera pasada: mástil cada ``neck_every`` s y manos en cada cuadro. Con todo el video visto se
+    numeran los trastes (``neck_video``) y recién ahí se ubican los dedos; si está la red de la mano,
+    con una segunda pasada sobre el mástil enderezado (``_look_at_hand``). Sin la red que numera, el
+    mástil sale solo de los cuadros con la cejuela a la vista, suavizado e interpolado."""
     if _import_cv2() is None:
         raise EngineError("vision_unavailable", status()["message"] or "Visión no disponible.")
     info = media.probe(path)
     dur = (end if end is not None else info.duration or 0) - start
-    tracker = HandTracker(fps)
+    from . import fret_number, hand_net, neck_learned, neck_video
+
+    # Los recortes buscan a la mano que pisa; si de eso se ocupa la red, solo agregan manos falsas.
+    tracker = HandTracker(fps, crops=not hand_net.available())
     track: VisualTrack | None = None
     manual: NeckFit | None = None
     frames: list = []   # (t, manos)
     next_neck = start
     last_auto: NeckFit | None = None
+    whole = None        # mástil numerado con todo el video
+    if calibration is None and neck_learned.available() and fret_number.available():
+        whole = neck_video.NeckVideo(neck_every)
     total = max(1, int(dur * fps))
     try:
         for k, (t, rgb) in enumerate(iter_frames(path, fps, width, start, end, cancel)):
@@ -888,9 +1012,9 @@ def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n
                     track.necks.append(manual)
             hands = tracker.detect(rgb)
             frames.append((t, hands))
-            if manual is None and t >= next_neck:
-                from . import neck_learned
-
+            if whole is not None:
+                whole.add(t, rgb)
+            elif manual is None and t >= next_neck:
                 if neck_learned.available():
                     fit = neck_learned.detect(rgb, n_strings)
                 else:
@@ -903,21 +1027,49 @@ def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n
                     last_auto = fit
                 next_neck = t + neck_every
             if progress and k % 10 == 0:
-                progress("vision", min(0.99, k / total), "Analizando video: mástil y mano")
+                share = FIRST_PASS if hand_net.available() else 0.99
+                progress("vision", share * min(1.0, k / total), "Analizando video: mástil y mano")
     finally:
         tracker.close()
     if track is None:
         raise EngineError("no_video", "No se pudieron leer cuadros del video.")
-    if manual is None:
+    if whole is not None:
+        path_ = whole.finish()
+
+        def numbered(t, H, teeth, sure, nut=False):
+            return NeckFit(H, float(teeth), teeth, nut, track.width, track.height, "auto", t,
+                           round(float(np.clip((teeth - 2) / 6, 0.3, 1.0)) * min(sure, 0.95), 3))
+
+        track.necks = [numbered(t, H, teeth, sure, nut) for t, H, teeth, sure, nut in path_.keys]
+        fits = [None if f is None else numbered(*f) for f in path_.frames]
+        _drop_backwards(fits, path_.run_of, frames)
+    elif manual is None:
         track.necks = _smooth(_stabilize(track.necks))
-    for t, hands in frames:
-        fit = manual or _neck_between(track.necks, t)
-        if fit is not None and manual is None and any(wrist_x(lms, fit) < BEHIND_NUT_X for lms, _, _ in hands):
-            fit = None
+        fits = [_neck_between(track.necks, t) for t, _ in frames]
+        _drop_backwards(fits, range(len(fits)), frames)
+    else:
+        fits = [manual] * len(frames)
+    close: list = [None] * len(frames)
+    if hand_net.available():
+        def look(fits_, progress=None):
+            return _look_at_hand(path, track, fits_, start=start, end=end, n_strings=n_strings, progress=progress, cancel=cancel)
+
+        track.hand_net = True
+        close = look(fits, progress)
+        if manual is None:
+            run_of = path_.run_of if whole is not None else [0] * len(fits)
+            turned = _right_side_up(fits, close, run_of, look)
+            run_at = {t: run for (t, _), run in zip(frames, run_of)}
+            track.necks = [_turned(n) if run_at.get(n.t) in turned else n for n in track.necks]
+    for (t, hands), fit, near in zip(frames, fits, close):
+        obs = HandObs(t, [], [None] * 4, False, 0.0, "")
         if fit is not None and hands:
-            track.hands.append(_hand_obs(t, hands, fit, n_strings))
-        else:
-            track.hands.append(HandObs(t, [], [None] * 4, False, 0.0, ""))
+            obs = _hand_obs(t, hands, fit, n_strings)
+        if track.hand_net:
+            near = near or HandObs(t, [], [None] * 4, False, 0.0, "")
+            near.tap = obs.tap
+            obs = near
+        track.hands.append(obs)
     return track
 
 
@@ -934,6 +1086,8 @@ def note_evidence(track: VisualTrack, t: float, window: float = 0.12) -> dict:
     neck = track.neck_at(t)
     if neck is None or (neck.source == "auto" and neck.confidence < 0.25):
         return {"status": "no_neck"}
+    if track.hand_net:
+        return _tips_after(track, t, neck)
     best = None
     for o in track.hands:
         if abs(o.t - (t + 0.03)) > window:
@@ -951,10 +1105,44 @@ def note_evidence(track: VisualTrack, t: float, window: float = 0.12) -> dict:
             "handScore": round(o.score, 2)}
 
 
-def candidate_costs(ev: dict, candidates: list[tuple[int, int]], n_strings: int, weight: float = 2.2) -> dict:
+def _tips_after(track: VisualTrack, t: float, neck: NeckFit) -> dict:
+    """Con la red de la mano: mediana de cada yema en los cuadros que siguen al ataque
+    (``hand_net.WINDOW``), o el cuadro más cercano a esa ventana si no cae ninguno adentro."""
+    from . import hand_net
+
+    a, b = hand_net.WINDOW
+    lo, hi = (bisect.bisect_left(track.hands, x, key=lambda o: o.t) for x in (t - 0.2, t + 0.3))
+    near = [o for o in track.hands[lo:hi] if o.conf]
+    obs = [o for o in near if a - 1e-6 <= o.t - t <= b + 1e-6]
+    if not obs:
+        mid = t + (a + b) / 2
+        obs = [o for o in sorted(near, key=lambda o: abs(o.t - mid))[:1] if abs(o.t - mid) <= 0.12]
+    conf = np.median([o.conf for o in obs], axis=0) if obs else np.zeros(4)
+    if conf.mean() < hand_net.MIN_CONF:
+        return {"status": "hidden"}
+    return {"status": "seen", "t": round(float(np.median([o.t for o in obs])), 3),
+            "tips": np.median([o.tips_neck for o in obs], axis=0).round(3).tolist(), "conf": conf.round(3).tolist(),
+            "neckConfidence": round(neck.confidence, 2), "handScore": round(float(conf.mean()), 2)}
+
+
+# Parte de las veces que la numeración de los trastes y la mano, juntas, dicen algo cierto: el resto
+# se reparte por igual entre las posiciones posibles, para que un video mal leído no tape al audio.
+TRUST = 0.92
+
+
+def candidate_costs(ev: dict, candidates: list[tuple[int, int]], n_strings: int, weight: float = 1.0) -> dict:
     """Coste visual (menor = más compatible) de cada (cuerda, traste) con las yemas vistas."""
-    if ev.get("status") != "seen" or not ev.get("tips"):
+    if ev.get("status") != "seen" or not ev.get("tips") or not candidates:
         return {}
+    if ev.get("conf"):
+        from . import hand_net
+
+        logp = hand_net.candidate_logp(ev["tips"], ev["conf"], candidates)
+        p = np.exp(logp - np.logaddexp.reduce(logp))
+        c = min(TRUST, ev.get("neckConfidence", TRUST))
+        cost = -weight * np.log(c * p + (1 - c) / len(candidates))
+        return {tuple(k): float(v) for k, v in zip(candidates, cost - cost.min())}
+    weight *= 2.2
     tips = np.array(ev["tips"], float)
     on = tips[(tips[:, 1] >= 0.4) & (tips[:, 1] <= n_strings + 0.6)]
     if len(on) == 0:

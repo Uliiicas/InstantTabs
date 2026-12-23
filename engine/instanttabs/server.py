@@ -225,6 +225,8 @@ async def create_job(req: Request):
         stems = dict(meta.get("stems") or {})
         if params["mode"] == "band" and params.get("useStem"):
             key = f"guitar_{params['trimStart']:.3f}_{params['trimEnd']}"
+            if separation.shifts() > 1:
+                key += f"_s{separation.shifts()}"  # otra separación: no reusar la de una pasada
             cached = stems.get(key)
             if cached and Path(cached["path"]).exists():
                 audio_path = Path(cached["path"])

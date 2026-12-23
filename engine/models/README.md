@@ -12,8 +12,10 @@ Para volver a Basic Pitch original, borra o renombra estos dos archivos. Para us
 
 Si existe `instanttabs_notes_companion.onnx` (o la variable `INSTANTTABS_NOTES_COMPANION`), el motor
 corre los dos modelos y se queda con la activación más alta de cada nota; su salida también permite
-apartar la guitarra de acompañamiento (parámetro `ignoreAccompaniment`). Si trae un `.json` al lado,
-sus umbrales son los de la combinación. Hoy no viene en el repositorio (xl1 está solo en la Mac de Ulises).
+apartar la guitarra de acompañamiento (parámetro `ignoreAccompaniment`). Por defecto (`"auto"`) solo
+se aparta donde el compañero deja sin marcar más del 20 % de las notas cercanas, que es cuando suena
+otra guitarra; `true` aparta siempre y `false` nunca. Si trae un `.json` al lado, sus umbrales son los
+de la combinación. Hoy no viene en el repositorio (xl1 está solo en la Mac de Ulises).
 
 ## Modelo de mano (modo audiovisual)
 
@@ -28,3 +30,10 @@ sus umbrales son los de la combinación. Hoy no viene en el repositorio (xl1 est
 `instanttabs_position.onnx` (631 KB) y `instanttabs_position.npz` (52 KB) eligen en qué cuerda y traste se tocó cada nota (`engine/instanttabs/position.py`). Hacen falta los dos; si faltan, se usan las reglas de `fingering.py`. Otra ruta: `INSTANTTABS_POSITION_MODEL=/ruta/instanttabs_position.npz` (el `.onnx` va al lado); `none` lo apaga.
 
 Entrenado desde cero con `training/itrain/position.py`: 2.400 tomas simuladas propias, GuitarSet (intérpretes 00–03) y Guitar-TECHS (P1 y P2), ambos CC BY 4.0 con los créditos de arriba. EGSet12 (CC BY 4.0) solo se usó para medir. No incluye audio.
+## Modelo que numera los trastes (modo audiovisual)
+
+`fret_num.onnx` (2,4 MB) mira el mástil enderezado, con todos los huecos del mismo ancho, y dice qué traste es cada hueco y de qué lado está el cuerpo. Lo usa `engine/instanttabs/fret_number.py` para numerar los trastes aunque la cejuela esté fuera de cuadro. Es una red convolucional propia de 607 mil parámetros, entrenada desde cero con 5.111 mástiles de fotos de Open Images V7 (fotos con licencia CC BY 2.0 de sus autores en Flickr; anotaciones CC BY 4.0, Google). El número de cada traste en esas fotos salió de la cejuela, los puntos y varias rondas de revisión. Si falta el archivo, el mástil se numera solo cuando se ve la cejuela, como antes. Otra ruta: `INSTANTTABS_FRET_MODEL`.
+
+## Modelo de la mano que pisa (modo audiovisual)
+
+`hand_neck.onnx` (7 MB) ubica los 21 puntos de la mano que pisa sobre el mástil enderezado: una vista de 432×128 píxeles que siempre está en la misma escala (1,25 mm por píxel), con la cejuela a la izquierda y las cuerdas graves arriba. Lo usa `engine/instanttabs/hand_net.py` en una segunda pasada sobre el video, cuando ya se sabe dónde está cada traste. Es una red convolucional propia de 1,8 millones de parámetros, entrenada desde cero con el módulo `training/hand` sobre 5.240 guitarras de fotos de Open Images V7 (fotos CC BY 2.0 de sus autores en Flickr; anotaciones CC BY 4.0, Google). Si falta el archivo, las yemas salen de MediaPipe, como antes. Otra ruta: `INSTANTTABS_FRETHAND_MODEL`.

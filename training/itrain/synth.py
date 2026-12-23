@@ -31,6 +31,7 @@ class Note:
     midi: int = 0
     end: float = 0.0    # final audible real (lo completa el render)
     f0_curve: np.ndarray | None = field(default=None, repr=False)  # cents por muestra
+    curve: dict | None = field(default=None, repr=False)  # forma de bend a medida (ver ``spec_curve``)
 
     def resolve(self, tuning=TUNING) -> "Note":
         self.midi = tuning[len(tuning) - self.string] + self.fret
@@ -72,9 +73,42 @@ def _ks(exc, periods, decay, bright, n_out):
     return out
 
 
+def spec_curve(spec: dict, length: int) -> np.ndarray:
+    """Curva de cents por muestra desde puntos ``pts`` [(t, cents), …] unidos con la forma de cada tramo
+    (``lin``, ``suave`` = acelera y frena, ``rapida`` = arranca rápido y frena), más vibrato opcional
+    ``vib`` = (profundidad en cents, Hz, desde t) y un temblor leve del dedo."""
+    t = np.arange(length) / SR
+    pts = spec["pts"]
+    tt = np.array([p[0] for p in pts], float)
+    cc = np.array([p[1] for p in pts], float)
+    c = np.interp(t, tt, cc)
+    shapes = spec.get("shapes") or ["lin"] * (len(pts) - 1)
+    for (t0, c0), (t1, c1), sh in zip(pts, pts[1:], shapes):
+        if t1 <= t0 or c0 == c1:
+            continue
+        m = (t >= t0) & (t < t1)
+        u = (t[m] - t0) / (t1 - t0)
+        if sh == "suave":
+            u = u * u * (3 - 2 * u)
+        elif sh == "rapida":
+            u = 1 - (1 - u) ** 2
+        c[m] = c0 + (c1 - c0) * u
+    if spec.get("vib"):
+        depth, rate, t_on = spec["vib"]
+        on = np.clip((t - t_on) / 0.08, 0, 1)
+        c = c + depth * on * (0.5 - 0.5 * np.cos(2 * math.pi * rate * np.maximum(t - t_on, 0)))
+    if spec.get("wobble", 0) > 0:
+        k = max(2, length // 2205)
+        w = np.interp(t, np.linspace(0, t[-1] if length > 1 else 0, k), np.random.default_rng(int(spec.get("seed", 0))).normal(0, 1, k))
+        c = c + spec["wobble"] * w * (np.abs(c) > 20)
+    return c
+
+
 def _cents_curve(n: Note, length: int, rng) -> np.ndarray:
     t = np.arange(length) / SR
     c = np.zeros(length)
+    if n.curve is not None:
+        return spec_curve(n.curve, length)
     if n.technique == "bend":
         start = rng.uniform(0.05, 0.35) * n.dur
         rise = rng.uniform(0.06, 0.18)

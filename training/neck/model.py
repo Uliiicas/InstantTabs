@@ -47,3 +47,39 @@ class NeckNet(nn.Module):
         y = self.u0(y, s0)
         y = F.interpolate(y, size=x.shape[-2:], mode="bilinear", align_corners=False)
         return self.head(torch.cat([y, x], 1))
+
+
+def without_norm(net: NeckNet) -> NeckNet:
+    """La misma red sin BatchNorm: al exportar a ONNX cada convolución absorbió la suya."""
+    def strip(module):
+        for name, child in list(module.named_children()):
+            if isinstance(child, nn.BatchNorm2d):
+                setattr(module, name, nn.Identity())
+            elif isinstance(child, nn.Conv2d) and child.bias is None:
+                setattr(module, name, nn.Conv2d(child.in_channels, child.out_channels, child.kernel_size,
+                                                child.stride, child.padding, bias=True))
+            else:
+                strip(child)
+
+    strip(net)
+    return net
+
+
+def from_onnx(path) -> NeckNet:
+    """La red publicada, para seguir entrenándola: los pesos del ONNX van a las convoluciones en el orden en que se usan."""
+    import onnx
+    from onnx.numpy_helper import to_array
+
+    graph = onnx.load(str(path)).graph
+    weights = {i.name: to_array(i) for i in graph.initializer}
+    saved = [n.input[1:3] for n in graph.node if n.op_type == "Conv"]
+    net, used = without_norm(NeckNet(pretrained=False)), []
+    hooks = [m.register_forward_hook(lambda m, *_: used.append(m)) for m in net.modules() if isinstance(m, nn.Conv2d)]
+    with torch.no_grad():
+        net.eval()(torch.zeros(1, 3, 64, 64))
+        for conv, (w, b) in zip(used, saved, strict=True):
+            conv.weight.copy_(torch.tensor(weights[w]))
+            conv.bias.copy_(torch.tensor(weights[b]))
+    for h in hooks:
+        h.remove()
+    return net

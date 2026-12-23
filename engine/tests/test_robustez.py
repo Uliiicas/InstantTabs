@@ -1,10 +1,11 @@
 """Regresiones de la prueba adversarial independiente (docs/PRUEBAS.md)."""
+import subprocess
 import time
 
 import pytest
 from fastapi.testclient import TestClient
 
-from instanttabs import fingering
+from instanttabs import fingering, media
 from instanttabs.store import safe_name
 
 
@@ -115,3 +116,19 @@ def test_acordes_densos_son_rapidos_y_sin_cuerdas_repetidas():
         if n["string"]:
             by_t.setdefault(n["t"], []).append(n["string"])
     assert all(len(v) == len(set(v)) for v in by_t.values())
+
+
+def test_video_filmado_con_el_telefono_parado(tmp_path):
+    """El teléfono guarda el video acostado y anota el giro: el tamaño tiene que ser el que se ve."""
+    from instanttabs import vision
+
+    lying, standing = tmp_path / "a.mp4", tmp_path / "b.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30", "-t", "0.3",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", str(lying)], check=True)
+    if subprocess.run(["ffmpeg", "-v", "error", "-y", "-display_rotation", "90", "-i", str(lying), "-c", "copy",
+                       str(standing)], capture_output=True).returncode:
+        pytest.skip("este ffmpeg no escribe el giro")
+    assert (media.probe(lying).width, media.probe(lying).height) == (320, 180)
+    assert (media.probe(standing).width, media.probe(standing).height) == (180, 320)
+    _, rgb = next(iter(vision.iter_frames(standing, 15, 960)))
+    assert rgb.shape == (320, 180, 3)
