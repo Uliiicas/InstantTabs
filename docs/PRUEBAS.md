@@ -176,3 +176,18 @@ En Cliffs of Dover, una primera versión iba a apartar 8 notas agudas (Mi5, Sol5
 En The «Stratocaster» Tone todas las apartadas son Fa#2 o Sol#2 (solo se tocan en los trastes 2 y 4 de la 6.ª cuerda) con la mano entre los trastes 8 y 11; en Guthrie, notas graves (Sol#2 a Fa3) con la mano en los trastes 15 a 18. No hay referencia de lo que se tocó: es posible que algunas sean la octava baja de una nota que sí se toca, y por eso quedan en la lista de apartadas en vez de borrarse.
 
 Probé numerar los trastes por los puntos del diapasón en las tomas sin cejuela (contraste en el centro de cada hueco contra el patrón 3, 5, 7, 9, 12 doble…). Funciona cuando el mástil se ve casi de frente, pero en un primer plano muy inclinado de Cliffs of Dover aceptó una numeración equivocada, porque las líneas de los trastes no son perpendiculares al eje del mástil en esa perspectiva. No se incluye hasta ajustar cada traste con su propia inclinación.
+
+## Cuadrícula del mástil corrida y mástil recalculado más seguido (2026-12-22)
+
+En un cover grabado de cerca (cámara junto al cuerpo, perspectiva fuerte) la cuadrícula quedaba corrida 1 o 2 trastes en la primera mitad del mástil: el ajuste solo probaba unos pocos valores de perspectiva y reasignaba cada traste detectado al más cercano, y así numeraba el 1.º traste como 2.º y se saltaba el 5. Ahora también se prueba una numeración secuencial (cada traste detectado es el siguiente, con hasta dos sin detectar) con la escala y la perspectiva calculadas por mínimos cuadrados, y se queda el ajuste de menor error. Los puntos del diapasón caen ahora en los huecos 3, 5 y 7.
+
+Error mediano entre la cuadrícula y los trastes detectados (trastes 1 a 15, 40 cuadros por video):
+
+| Video | Antes | Después |
+|---|---|---|
+| Cover de Cliffs of Dover (cámara cerca) | 0,167 | 0,020 |
+| The «Stratocaster» Tone | 0,063 | 0,030 |
+| Guthrie Govan | 0,226 | 0,226 |
+| Cliffs of Dover en vivo | 0,196 | 0,196 |
+
+Además, el mástil se calcula cada 0,25 s (antes 0,5), se suaviza con la mediana de 0,6 s, se interpola al instante de cada cuadro antes de ubicar los dedos, y una detección aislada (sin otra a menos de 0,6 s) se descarta: en una toma abierta de Cliffs of Dover las rayas de una chaqueta salieron como mástil en un solo cuadro. El movimiento de la cuadrícula entre cuadros clave bajó de 0,69 a 0,52 trastes por segundo (mediana) en The «Stratocaster» Tone y de 0,78 a 0,41 en Guthrie; el análisis de video tarda un 40 % más.

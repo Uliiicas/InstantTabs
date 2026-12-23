@@ -1,1 +1,1 @@
-ENGINE_VERSION = "0.1.2"  # 0.1.2: aparta ecos de delay, loops y armónicos (invalida la caché)
+ENGINE_VERSION = "0.1.4"  # 0.1.4: bends desde el contorno del modelo (invalida la caché)

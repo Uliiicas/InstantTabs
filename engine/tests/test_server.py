@@ -227,3 +227,23 @@ def test_borrar_y_restaurar_proyecto(client, fixtures_dir):
     assert client.get(f"/api/projects/{pid}").json() == original
     assert client.post(f"/api/projects/{pid}/restore").status_code == 404
     assert client.delete("/api/projects/p_no-valido").status_code == 404
+
+
+def test_la_interfaz_se_revalida_siempre(app_home, tmp_path, monkeypatch):
+    """Tras actualizar la app, el navegador no debe mostrar una interfaz guardada."""
+    import importlib
+
+    from instanttabs import server
+
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    (ui / "index.html").write_text("vieja")
+    monkeypatch.setenv("INSTANTTABS_UI", str(ui))
+    importlib.reload(server)
+    c = TestClient(server.app)
+    r = c.get("/")
+    assert r.text == "vieja" and r.headers["cache-control"] == "no-cache"
+    igual = c.get("/", headers={"If-None-Match": r.headers["etag"]})
+    assert igual.status_code == 304 and igual.headers["cache-control"] == "no-cache"
+    (ui / "index.html").write_text("interfaz nueva")
+    assert c.get("/?v=1", headers={"If-None-Match": r.headers["etag"]}).text == "interfaz nueva"

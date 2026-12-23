@@ -180,6 +180,43 @@ def _fit(ts: np.ndarray, t_nut: float | None, t_far: float):
     return best
 
 
+def _fit_seq(ts: np.ndarray, t_nut: float | None, t_far: float):
+    """Numeración secuencial: cada pico es el traste siguiente, con hasta dos trastes sin
+    detectar. L y la perspectiva c (y b sin cejuela) salen por mínimos cuadrados lineales, ya
+    que d(1 + c·u) = L·u. Con perspectiva fuerte (cámara cerca del cuerpo) ``_fit``, que solo
+    prueba unos pocos c y reasigna cada pico al traste más cercano, se corría 1 o 2 trastes."""
+    n = len(ts)
+    best = None
+    k0s = [1, 2] if t_nut is not None else range(1, 16)
+    skips = [()] + [(j,) for j in range(1, n)] + [(i, j) for i in range(1, n) for j in range(i + 1, n)]
+    for k0 in k0s:
+        for sk in skips:
+            ks = np.arange(n, dtype=float) + k0
+            for j in sk:
+                ks[j:] += 1
+            if ks[-1] > 26:
+                continue
+            u = np.array([nm.fret_x(k) for k in ks])
+            if t_nut is not None:
+                d = ts - t_nut
+                (L, c), *_ = np.linalg.lstsq(np.c_[u, -u * d], d, rcond=None)
+                b = t_nut
+            else:
+                (b, M, c), *_ = np.linalg.lstsq(np.c_[np.ones(n), u, -u * ts], ts, rcond=None)
+                L = M - b * c
+            if L <= 0 or not -0.9 <= c <= 0.9:
+                continue
+            fit = FretFit(None, None, None, float(b), float(L), float(c), [], t_nut is not None, 0, {})
+            res = np.abs(np.array([fit.t_of(k) for k in ks]) - ts)
+            spacing = abs(fit.t_of(ks[-1]) - fit.t_of(ks[-1] - 1))
+            score = float(np.median(res)) / max(spacing, 1e-6) + 0.03 * len(sk)
+            k_end = fit.fret_of_t(t_far)
+            score += 0.05 * max(0.0, 17 - k_end) + 0.05 * max(0.0, k_end - 24.5)
+            if best is None or score < best[0]:
+                best = (score, fit, ks.astype(int), float(np.median(res)))
+    return best
+
+
 def fit_fretboard(prob: np.ndarray) -> FretFit | None:
     """Geometría del diapasón desde las probabilidades de ``segment``."""
     neck = _largest_component(prob[..., 0] > 0.5)
@@ -247,7 +284,8 @@ def fit_fretboard(prob: np.ndarray) -> FretFit | None:
         ts = ts[ts > t_nut + 2]
     if len(ts) < 4:
         return None
-    best = _fit(ts, t_nut, tmax)
+    cands = [c for c in (_fit(ts, t_nut, tmax), _fit_seq(ts, t_nut, tmax)) if c is not None]
+    best = min(cands, key=lambda c: c[0]) if cands else None
     if best is None:
         return None
     score, fit, kk, res = best
