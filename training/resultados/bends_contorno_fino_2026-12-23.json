@@ -1,0 +1,39 @@
+{
+ "fecha": "2026-12-23",
+ "modelo": "e3 (umbrales 0.6/0.3/35 ms/0.35)",
+ "cambio": "ENGINE_VERSION 0.1.4 → 0.1.5: altura fina del contorno (parábola entre bins), afinación de la toma, nota pisada un poco baja o alta, altura máxima sostenida, subida lenta de medio tono, llegada a un semitono justo con ataque y sin soltar = otra nota, nota «de vuelta», corte si la nota de arriba se vuelve a pulsar, detectores viejos de bend por notas solo sin contorno",
+ "altura_fina_contorno": {
+  "nota": "error contra la altura real en cuadros de nota de validación (GuitarSet: pitch_contour de los .jams; Guitar-TECHS: pYIN sobre la DI), cents",
+  "guitarset": {"pico_en_bin": {"mediana": 10.5, "p90": 21.3}, "parabola": {"mediana": 7.8, "p90": 17.3}},
+  "gtechs_amp": {"pico_en_bin": {"mediana": 3.0, "p90": 13.0}, "parabola": {"mediana": 2.7, "p90": 9.5}},
+  "gtechs_elec": {"pico_en_bin": {"mediana": 3.0, "p90": 20.3}, "parabola": {"mediana": 3.8, "p90": 13.6}}
+ },
+ "cliffs_of_dover_mr_tabs": {
+  "nota": "21 bends de la tablatura (acierto = bend en la nota pisada a ±0,15 s), 22 lugares donde el motor inventaba un bend, 10 notas sin bend. Audio y salidas del modelo fuera del repositorio.",
+  "0.1.4": {"tab_encontrados": 8, "cantidad_bien": 7, "inventados": 4, "controles_con_bend": 0},
+  "0.1.5": {"tab_encontrados": 10, "cantidad_bien": 10, "inventados": 1, "controles_con_bend": 0}
+ },
+ "guitar_techs_p1_bendings_pyin": {
+  "nota": "training/itrain/bends_seg.py (validación, intérprete P1): referencia = notas cuya altura pYIN sube ≥ 70 cents y se queda ≥ 4 cuadros (incluye los bends que Guitar-TECHS anota como una sola nota); inventado = bend del motor fuera de toda nota que sube ≥ 50 cents",
+  "amplificador": {"0.1.4": {"medidos": 42, "encontrados": 32, "cantidad_bien": 23, "inventados": 23}, "0.1.5": {"medidos": 42, "encontrados": 35, "cantidad_bien": 30, "inventados": 20}},
+  "electrificada": {"0.1.4": {"medidos": 42, "encontrados": 29, "cantidad_bien": 20, "inventados": 19}, "0.1.5": {"medidos": 42, "encontrados": 32, "cantidad_bien": 25, "inventados": 18}}
+ },
+ "controles_sin_bends": {
+  "formato": "[bends falsos, notas]",
+  "vibrato_P1": {"0.1.4": [0, 137], "0.1.5": [0, 137]},
+  "escalas_gtechs_amp": {"0.1.4": [1, 1560], "0.1.5": [0, 1561]},
+  "escalas_gtechs_elec": {"0.1.4": [17, 1689], "0.1.5": [4, 1701]},
+  "guitarset_prueba": {"0.1.4": [22, 9115], "0.1.5": [7, 9125]},
+  "egset12": {"0.1.4": [3, 1246], "0.1.5": [0, 1248]}
+ },
+ "guitar_techs_bends_eval_midi": {
+  "nota": "training/itrain/bends_eval.py: P1/P2 Bendings micamp+DI con la referencia de cadenas MIDI; controles = P1/P2 Vibrato y P2 escalas A, C, E, Gb",
+  "0.1.4": {"ref": 104, "encontrados": 85, "semitonos_correctos": 62, "bends_fuera_de_la_referencia": 93, "bends_en_controles": 4, "notas_controles": 1305},
+  "0.1.5": {"ref": 104, "encontrados": 85, "semitonos_correctos": 62, "bends_fuera_de_la_referencia": 85, "bends_en_controles": 0, "notas_controles": 1309}
+ },
+ "f1_notas_prueba": {
+  "0.1.4": {"guitarset": 0.8592, "egset12": 0.7653, "gtechs_amp": 0.7675, "gtechs_dist": 0.4949},
+  "0.1.5": {"guitarset": 0.8595, "egset12": 0.7652, "gtechs_amp": 0.7693, "gtechs_dist": 0.4957}
+ },
+ "descartado": "aceptar saltos de golpe (0 → +2 en un cuadro) si arriba queda desafinado o se suelta: en GuitarSet 22 → 45 bends marcados y en escalas con distorsión 17 → 24, sin sumar bends de Cliffs"
+}

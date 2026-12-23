@@ -104,11 +104,11 @@ def summarize(acc: dict):
     return out
 
 
-def evaluate(model: Path, dirs: list[Path], cache: Path):
+def evaluate(model: Path, dirs: list[Path], cache: Path, pattern: str = "*.wav"):
     res = {}
     for d in dirs:
         acc: dict = {}
-        for wav in sorted(d.glob("*.wav")):
+        for wav in sorted(d.glob(pattern)):
             ref = json.loads(wav.with_suffix(".json").read_text())
             if ref.get("noContour"):
                 continue
@@ -125,7 +125,8 @@ if __name__ == "__main__":
     ap.add_argument("dirs", type=Path, nargs="+")
     ap.add_argument("--cache", type=Path, default=Path("salidas_contorno"))
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--patron", default="*.wav", help="solo los archivos que coinciden, p. ej. '*Bendings*.wav'")
     a = ap.parse_args()
-    r = evaluate(a.model, a.dirs, a.cache)
+    r = evaluate(a.model, a.dirs, a.cache, a.patron)
     if a.out:
         a.out.write_text(json.dumps(r, indent=1, ensure_ascii=False))
