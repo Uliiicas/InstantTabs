@@ -26,7 +26,8 @@ pausa() {
 # 1) Si ya está abierta, solo abrir el navegador.
 if curl -fsS -m 2 "$URL/api/health" >/dev/null 2>&1; then
   echo "✔ InstantTabs ya está en marcha. Abriendo $URL"
-  open "$URL"
+  echo "  (Para buscar actualizaciones, ciérrala antes con Ctrl+C en su ventana y vuelve a abrirla.)"
+  open "$URL/?v=$(date +%s)"
   exit 0
 fi
 
@@ -34,7 +35,8 @@ fi
 REINSTALAR=()
 if [ "${INSTANTTABS_SIN_ACTUALIZAR:-0}" != "1" ] && [ -d .git ] && command -v git >/dev/null 2>&1; then
   if [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
-    echo "• Hay cambios locales: no actualizo (arranco la versión actual)."
+    echo "⚠ NO se actualizó: hay archivos cambiados en esta carpeta. Arranco la versión que ya tenías."
+    git status --short --untracked-files=no
   else
     echo "▶ Buscando actualizaciones…"
     ANTES="$(git rev-parse HEAD)"
@@ -46,9 +48,6 @@ if [ "${INSTANTTABS_SIN_ACTUALIZAR:-0}" != "1" ] && [ -d .git ] && command -v gi
         if grep -q '^engine/requirements' <<<"$CAMBIOS"; then
           echo "• Cambiaron las dependencias: se reinstala el entorno (tarda unos minutos)."
           REINSTALAR=(--reinstalar)
-        elif grep -q '^app/' <<<"$CAMBIOS"; then
-          echo "• Cambió la interfaz: se vuelve a compilar."
-          rm -rf app/dist
         fi
       else
         echo "✔ Ya tienes la última versión."

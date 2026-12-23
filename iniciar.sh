@@ -33,13 +33,16 @@ if [ ! -x "$VENV/bin/python" ] || [ "${1:-}" = "--reinstalar" ]; then
   "${PIP[@]}" -r engine/requirements.lock
 fi
 
-if [ ! -f app/dist/index.html ] || [ "${1:-}" = "--reinstalar" ]; then
+# La interfaz se recompila si su código cambió desde la última compilación (p. ej. tras un git pull).
+UI_FIRMA="$(cd app && find src public index.html package-lock.json vite.config.ts tsconfig.json -type f -exec cksum {} + | LC_ALL=C sort | cksum)"
+if [ ! -f app/dist/index.html ] || [ "$(cat app/dist/.firma 2>/dev/null)" != "$UI_FIRMA" ] || [ "${1:-}" = "--reinstalar" ]; then
   if ! need npm; then
     echo "❌ Falta Node.js para compilar la interfaz (brew install node)." >&2
     exit 1
   fi
   echo "▶ Compilando la interfaz …"
   (cd app && npm ci --silent && npm run build --silent)
+  echo "$UI_FIRMA" > app/dist/.firma
 fi
 
 # Modo audiovisual (mástil + mano). Opcional: si falla, la app sigue funcionando solo con audio.
