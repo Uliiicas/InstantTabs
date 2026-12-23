@@ -214,3 +214,40 @@ En los tres videos de examen de Ulises, mirar el video sube la posición exacta 
 - Para revisar un video sin moverlo de la máquina: `python -m instanttabs.neck_video video.mp4` imprime las tomas, su confianza y las alternativas, sin imágenes.
 
 Falta: medir el efecto en la cuerda y el traste con los tres videos de examen, en la Mac de Ulises.
+
+## La mano que pisa, mirada sobre el mástil enderezado (2026-12-23)
+
+MediaPipe busca manos en todo el cuadro y pierde muchas de las que pisan (en Cliffs of Dover en vivo veía las dos manos en 42 de 75 cuadros). Con el mástil ya numerado se puede hacer algo mejor: enderezar cada cuadro para que el mástil se vea siempre igual, en milímetros, y que una red chica ubique ahí los dedos (`hand_net.py`). Es una segunda pasada sobre el video, a la resolución que haga falta para ver el mástil con ese detalle.
+
+**Entrenamiento.** Fotos de guitarristas de Open Images: 3.754 con la mano marcada por MediaPipe (y revisada por la primera versión de la red, que baja el peso de las marcas dudosas), 1.080 que MediaPipe no supo leer y leyó la red, y 406 sin mano sobre el mástil, elegidas a ojo. Los aumentos imitan videos: cuadros cortados, desenfoque, compresión, luces de color, soportes delante y tablaturas en pantalla. Los resultados de abajo son de la primera versión, entrenada solo con las fotos que marcó MediaPipe.
+
+**Exámenes**, con videos caseros de otras personas (YFCC100M, CC BY y CC BY-SA) que no entraron en el entrenamiento:
+
+1. *Yemas*: 409 yemas marcadas a ojo en 127 cuadros de 28 guitarristas.
+2. *Cuerda y traste*: 178 notas de 28 videos, con la posición leída a ojo en el cuadro del ataque. Quedaron afuera 36 en las que ni a ojo se distinguía, así que el número real es algo menor.
+
+| Yemas | Cuadros en los que ve la mano | Yemas halladas a menos de 1 cm | a menos de 2 cm |
+|---|---|---|---|
+| Antes (MediaPipe con recortes) | 92 de 127 | 44 % | 62 % |
+| Ahora | 127 de 127 | **78 %** | **95 %** |
+
+| Cuerda y traste, con el código del motor | Bien |
+|---|---|
+| Solo el audio (reglas de digitación) | 103 de 178 (58 %) |
+| Audio + MediaPipe, como antes | 140 de 178 (79 %) |
+| Audio + la red y la regla nueva | **169 de 178 (95 %)** |
+
+En los dos casos el mástil es el numerado con todo el video, así que la diferencia es solo de la mano. De los 9 errores que quedan, dos son de una guitarra con cejilla en el traste 2, uno de una mano fuera de cuadro y uno de una cuerda al aire con la mano levantada.
+
+**La regla que pasa de las yemas a la posición** se volvió a ajustar con esas notas, dejando siempre afuera el video que se mide. Los dos cambios que más pesan: la yema se ve en promedio 0,4 trastes por detrás del alambre y 0,76 cuerdas hacia las graves (se ve el dedo por encima, no el punto donde apoya), y se mira la mano entre 0 y 0,10 s después del ataque, porque antes todavía está llegando.
+
+**Qué se probó y no cambia nada**, medido con unas 3.000 notas de esos videos, según cuánto mejor explica la mano la altura que suena que las alturas vecinas:
+
+- 30 cuadros por segundo contra 15: igual (diferencia 0,000 ± 0,007), también en las 126 notas separadas por menos de 0,20 s. Casi no hay solos rápidos en ese material: falta medirlo con los videos de Ulises.
+- Combinar la red con MediaPipe, y calibrar en cada video cuánto se corre la yema.
+
+**La resolución sí importa en las frases rápidas**: con la imagen a la mitad se pierde poco en general (1,5 %), pero en las 30 notas separadas por menos de 0,15 s se pierde un 17 %, y a un tercio del tamaño, un 31 %. Por eso la segunda pasada lee el video a tamaño completo si el mástil se ve chico.
+
+Con la red puesta, MediaPipe queda para la otra mano (tapping) y ya no busca en recortes ampliados: eran la cuarta parte del tiempo del análisis y ponían muñecas falsas detrás de la cejuela, que anulaban cuadros buenos. Un mástil numerado al revés ahora se descarta por toma, cuando la mayoría de sus cuadros deja una muñeca sobre el clavijero.
+
+Falta: medir el efecto con los tres videos de examen, en la Mac de Ulises.

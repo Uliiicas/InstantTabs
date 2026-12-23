@@ -26,3 +26,7 @@ sus umbrales son los de la combinación. Hoy no viene en el repositorio (xl1 est
 ## Modelo que numera los trastes (modo audiovisual)
 
 `fret_num.onnx` (2,4 MB) mira el mástil enderezado, con todos los huecos del mismo ancho, y dice qué traste es cada hueco y de qué lado está el cuerpo. Lo usa `engine/instanttabs/fret_number.py` para numerar los trastes aunque la cejuela esté fuera de cuadro. Es una red convolucional propia de 607 mil parámetros, entrenada desde cero con 5.111 mástiles de fotos de Open Images V7 (fotos con licencia CC BY 2.0 de sus autores en Flickr; anotaciones CC BY 4.0, Google). El número de cada traste en esas fotos salió de la cejuela, los puntos y varias rondas de revisión. Si falta el archivo, el mástil se numera solo cuando se ve la cejuela, como antes. Otra ruta: `INSTANTTABS_FRET_MODEL`.
+
+## Modelo de la mano que pisa (modo audiovisual)
+
+`hand_neck.onnx` (7 MB) ubica los 21 puntos de la mano que pisa sobre el mástil enderezado: una vista de 432×128 píxeles que siempre está en la misma escala (1,25 mm por píxel), con la cejuela a la izquierda y las cuerdas graves arriba. Lo usa `engine/instanttabs/hand_net.py` en una segunda pasada sobre el video, cuando ya se sabe dónde está cada traste. Es una red convolucional propia de 1,8 millones de parámetros, entrenada desde cero con el módulo `training/hand` sobre 5.240 guitarras de fotos de Open Images V7 (fotos CC BY 2.0 de sus autores en Flickr; anotaciones CC BY 4.0, Google). Si falta el archivo, las yemas salen de MediaPipe, como antes. Otra ruta: `INSTANTTABS_FRETHAND_MODEL`.

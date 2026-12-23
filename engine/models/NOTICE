@@ -19,3 +19,11 @@ Red que numera los trastes. Entrenada por InstantTabs con fotos de Open Images V
 (https://storage.googleapis.com/openimages/web/index.html): fotos de sus autores en
 Flickr, licencia CC BY 2.0; anotaciones de Google LLC, licencia CC BY 4.0. El
 repositorio no incluye las fotos, solo los pesos.
+
+hand_neck.onnx
+Red que ubica la mano que pisa sobre el mástil. Entrenada por InstantTabs desde
+cero con fotos de Open Images V7 (https://storage.googleapis.com/openimages/web/index.html):
+fotos de sus autores en Flickr, licencia CC BY 2.0; anotaciones de Google LLC,
+licencia CC BY 4.0. Las marcas de la mano salieron de MediaPipe Hand Landmarker
+(Google, Apache-2.0) y de la propia red. El repositorio no incluye las fotos,
+solo la lista (training/hand/fotos.txt) y los pesos.

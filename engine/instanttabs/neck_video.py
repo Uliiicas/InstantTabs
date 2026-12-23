@@ -29,6 +29,7 @@ class NeckPath:
     """Resultado: mástil numerado por cuadro clave y por cuadro."""
     keys: list = field(default_factory=list)     # [(t, H, dientes, confianza, cejuela)] solo los numerados
     frames: list = field(default_factory=list)   # [(t, H, dientes, confianza) | None] uno por cuadro de entrada
+    run_of: list = field(default_factory=list)   # a qué toma de ``runs`` pertenece cada cuadro (−1: a ninguna)
     runs: list = field(default_factory=list)     # tomas numeradas (fret_number.Run)
     doubtful: list = field(default_factory=list) # tomas en las que no alcanzó la confianza
 
@@ -117,11 +118,12 @@ class NeckVideo:
         return nm.homography(np.r_[np.c_[x, half], np.c_[x, -half]], np.r_[up, dn])
 
     def finish(self) -> NeckPath:
-        path = NeckPath(frames=[None] * len(self.steps))
+        path = NeckPath(frames=[None] * len(self.steps), run_of=[-1] * len(self.steps))
         runs = fn.number(self.keys, fn.link(self.keys))
         path.runs = [r for r in runs if r.confidence >= fn.MIN_CONF]
         path.doubtful = [r for r in runs if r.confidence < fn.MIN_CONF]
         owner = {k: r for r in reversed(path.runs) for k in r.fits}
+        index = {id(r): i for i, r in enumerate(path.runs)}
         probes, smooth = {}, {}
         for r in path.runs:
             shift = {k: r.fret_shift(k) for k in r.fits}
@@ -159,6 +161,7 @@ class NeckVideo:
                 w = (t - self.keys[k].t) / (self.keys[k + 1].t - self.keys[k].t)
                 pos = (1 - w) * pos + w * nm.apply(back, smooth[k + 1])
             path.frames[i] = (t, nm.homography(probes[id(r)], pos), r.fits[k].teeth, r.confidence)
+            path.run_of[i] = index[id(r)]
         return path
 
 

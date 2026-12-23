@@ -22,9 +22,11 @@ SETTINGS = {"tuning": [40, 45, 50, 55, 59, 64], "capo": 0, "frets": 24, "trimSta
 
 @pytest.fixture(autouse=True)
 def _detector_opencv(monkeypatch):
-    """Los videos sintéticos prueban el detector geométrico (OpenCV); el modelo aprendido
-    (``neck_seg.onnx``) se prueba aparte en ``test_neck_learned``."""
+    """Los videos sintéticos prueban el detector geométrico (OpenCV) y MediaPipe; los modelos
+    aprendidos se prueban aparte: ``neck_seg.onnx`` en ``test_neck_learned`` y la red de la mano
+    en ``test_hand_net`` (acá la mano es un dedo recortado y pegado, que no se parece a una que pisa)."""
     monkeypatch.setenv("INSTANTTABS_NECK_MODEL", "none")
+    monkeypatch.setenv("INSTANTTABS_FRETHAND_MODEL", "none")
 
 
 @pytest.fixture(scope="session")
