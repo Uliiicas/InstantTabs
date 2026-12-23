@@ -225,3 +225,38 @@ def test_api_vision_sin_video(app_home, fixtures_dir):
     assert j["state"] == "done" and j["result"]["audiovisual"] is None
     r = c.post(f"/api/projects/{j['result']['projectId']}/vision", json={})
     assert r.status_code >= 400 and r.json()["error"]["code"] == "no_video"
+
+
+def test_api_fallo_de_vision_conserva_el_audio(app_home, videos, monkeypatch):
+    """La vista viene prendida por defecto: si se rompe, el proyecto queda con la versión de audio."""
+    import importlib
+
+    from fastapi.testclient import TestClient
+
+    from instanttabs import server
+
+    importlib.reload(server)
+
+    def roto(*a, **k):
+        raise RuntimeError("mediapipe roto")
+
+    monkeypatch.setattr(server.audiovisual, "analyze", roto)
+    c = TestClient(server.app)
+    with open(videos["frontal"], "rb") as f:
+        m = c.post("/api/media", files={"file": ("mastil.mp4", f)}).json()
+    j = c.post("/api/jobs", json={"mediaId": m["id"], "params": {}, "audiovisual": True}).json()
+    for _ in range(1200):
+        j = c.get(f"/api/jobs/{j['id']}").json()
+        if j["state"] in ("done", "error", "cancelled"):
+            break
+        time.sleep(0.1)
+    assert j["state"] == "done", j
+    p = c.get(f"/api/projects/{j['result']['projectId']}").json()
+    v = p["versions"][p["activeVersion"]]
+    assert v["source"] == "audio" and v["notes"]
+    assert any("solo del audio" in w for w in v["warnings"])
+
+
+def test_estado_dice_si_esta_el_mastil_aprendido(monkeypatch):
+    monkeypatch.setenv("INSTANTTABS_NECK_MODEL", "none")
+    assert vision.status()["learnedNeck"] is False

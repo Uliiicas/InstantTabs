@@ -165,6 +165,50 @@ def electrify_folder(src: Path, dst: Path, family: str, copies: int = 1, seed: i
             _write(dst, f"{wav.stem}_x{c}", z, ref["notes"], ref.get("source", ""), {"fx": fx, "noContour": ref.get("noContour", False)})
 
 
+def mix_lead(src: Path, dst: Path, family: str, copies: int = 1, seed: int = 0, extra_leads: Path | None = None):
+    """Guitarra principal + guitarra de acompañamiento + banda. Referencia = SOLO la principal.
+
+    GuitarSet grabó cada pieza dos veces sobre la misma base: «comp» (acompañamiento) y
+    «solo» (melodía). Se mezcla un «solo» con el «comp» de la misma pieza (de la misma
+    persona o de otra) más bajo (−2 a −12 dB), cada guitarra con su propio amplificador,
+    y a veces la banda: el modelo aprende a seguir la guitarra que lleva la melodía, que
+    puede tocar dobles cuerdas o acordes, y a no transcribir el acompañamiento.
+    ``extra_leads``: carpeta con más principales limpias (p. ej. Guitar-TECHS DI)."""
+    import soundfile as sf
+
+    dst.mkdir(parents=True, exist_ok=True)
+    solos = sorted(src.glob("*_solo.wav"))
+    comps = sorted(src.glob("*_comp.wav"))
+    piece = lambda p: p.stem.split("_", 1)[1].rsplit("_", 1)[0]  # noqa: E731
+    by_piece: dict = {}
+    for c in comps:
+        by_piece.setdefault(piece(c), []).append(c)
+    leads = [(w, True) for w in solos] + [(w, False) for w in sorted(extra_leads.glob("*.wav"))] if extra_leads else [(w, True) for w in solos]
+    for i, (wav, same_piece) in enumerate(leads):
+        y, _ = sf.read(wav, dtype="float32")
+        ref = json.loads(wav.with_suffix(".json").read_text())
+        for c in range(copies):
+            rng = np.random.default_rng([seed, i, c])
+            pool = by_piece.get(piece(wav), []) if same_piece else []
+            cw = pool[int(rng.integers(len(pool)))] if pool else comps[int(rng.integers(len(comps)))]
+            z, _ = sf.read(cw, dtype="float32")
+            n = len(y)
+            if len(z) < n:
+                z = np.tile(z, int(np.ceil(n / len(z))))
+            off = int(rng.integers(0, len(z) - n + 1)) if not same_piece and len(z) > n else 0
+            z = z[off:off + n]
+            lead, fx_l = electric.electrify(y, rng, family, p_clean=0.15, p_band=0.0)
+            comp, fx_c = electric.electrify(z, rng, family, p_clean=0.4, p_band=0.0)
+            gain_db = float(rng.uniform(-12, -2))
+            mix = lead.astype(np.float64) + comp * (np.std(lead) / (np.std(comp) + 1e-9)) * 10 ** (gain_db / 20)
+            if rng.random() < 0.6:
+                mix = mix + electric.band(n, rng, np.std(mix), float(rng.uniform(4, 18)))
+            mix = mix / (np.max(np.abs(mix)) + 1e-9) * rng.uniform(0.3, 0.95)
+            _write(dst, f"{wav.stem}_lead{c}", mix.astype(np.float32), ref["notes"], ref.get("source", ""),
+                   {"fx": {"lead": fx_l, "comp": cw.stem, "comp_fx": fx_c, "comp_db": round(gain_db, 1)},
+                    "noContour": ref.get("noContour", False)})
+
+
 def convert_gs_pickup(downloads: Path, out: Path):
     """GuitarSet pastilla hexafónica sumada, limpia (luego se electrifica)."""
     ann = zipfile.ZipFile(downloads / "annotation.zip")
@@ -184,7 +228,7 @@ def convert_gs_pickup(downloads: Path, out: Path):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["gtechs", "egset", "gs-pickup", "electrify"])
+    ap.add_argument("what", choices=["gtechs", "egset", "gs-pickup", "electrify", "lead"])
     ap.add_argument("src", type=Path)
     ap.add_argument("dst", type=Path)
     ap.add_argument("--family", default="train")
@@ -192,6 +236,7 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--p-clean", type=float, default=0.1)
     ap.add_argument("--p-band", type=float, default=0.5)
+    ap.add_argument("--extra-leads", type=Path, help="lead: más guitarras principales limpias")
     a = ap.parse_args()
     if a.what == "gtechs":
         convert_gtechs(a.src, a.dst)
@@ -199,5 +244,7 @@ if __name__ == "__main__":
         convert_egset(a.src, a.dst)
     elif a.what == "gs-pickup":
         convert_gs_pickup(a.src, a.dst)
+    elif a.what == "lead":
+        mix_lead(a.src, a.dst, a.family, a.copies, a.seed, a.extra_leads)
     else:
         electrify_folder(a.src, a.dst, a.family, a.copies, a.seed, a.p_clean, a.p_band)

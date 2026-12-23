@@ -251,3 +251,14 @@ En los dos casos el mástil es el numerado con todo el video, así que la difere
 Con la red puesta, MediaPipe queda para la otra mano (tapping) y ya no busca en recortes ampliados: eran la cuarta parte del tiempo del análisis y ponían muñecas falsas detrás de la cejuela, que anulaban cuadros buenos. Un mástil numerado al revés ahora se descarta por toma, cuando la mayoría de sus cuadros deja una muñeca sobre el clavijero.
 
 Falta: medir el efecto con los tres videos de examen, en la Mac de Ulises.
+## Mirar el video por defecto (2026-12-23)
+
+Cuerda y traste exactos entre las notas acertadas, contra la tablatura en pantalla de tres videos (medido en la Mac de Ulises con el modelo e3 y el detector de mástil aprendido; los videos no se suben):
+
+| Video | Solo audio | Con el video |
+|---|---|---|
+| «Gravity» (cover) | 42 % | **88 %** |
+| Guthrie Govan, «Larry Carlton Style» (cover) | 45 % | **81 %** |
+| «Cliffs of Dover» (Mr. Tabs) | 36 % | **41 %** |
+
+En «Cliffs of Dover» la cejuela queda fuera de cuadro desde los 45 s y el detector deja de dar evidencia; ahí la posición es la del audio. Por eso la casilla «Mirar el video» viene marcada cuando está el detector aprendido (`checks.vision.learnedNeck`). Sin él queda desmarcada: el detector OpenCV es el que falló con tomas reales y motivó apagarla en el PR 10. Sin evidencia visual la digitación es idéntica a la del audio (`test_sin_mano_ni_mastil_no_inventa_evidencia`) y, si el análisis del video se rompe, el proyecto conserva la versión de audio con un aviso (`test_api_fallo_de_vision_conserva_el_audio`).

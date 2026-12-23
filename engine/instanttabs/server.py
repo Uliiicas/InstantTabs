@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import mimetypes
 import os
 import shutil
@@ -21,6 +22,8 @@ from fastapi.staticfiles import StaticFiles
 from . import ENGINE_VERSION, audiovisual, exports, links, media, pipeline, separation, store, transcribe, vision
 from .errors import EngineError
 from .jobs import JobManager, scaled
+
+log = logging.getLogger(__name__)
 
 app = FastAPI(title="InstantTabs", version=ENGINE_VERSION)
 app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
@@ -222,6 +225,8 @@ async def create_job(req: Request):
         stems = dict(meta.get("stems") or {})
         if params["mode"] == "band" and params.get("useStem"):
             key = f"guitar_{params['trimStart']:.3f}_{params['trimEnd']}"
+            if separation.shifts() > 1:
+                key += f"_s{separation.shifts()}"  # otra separación: no reusar la de una pasada
             cached = stems.get(key)
             if cached and Path(cached["path"]).exists():
                 audio_path = Path(cached["path"])
@@ -249,6 +254,10 @@ async def create_job(req: Request):
                 if exc.code == "cancelled":
                     raise
                 version.setdefault("warnings", []).append(f"Modo audiovisual no disponible: {exc.message}")
+            except Exception:  # noqa: BLE001 — la vista viene prendida: si falla, no se pierde el análisis de audio
+                log.exception("Falló el modo audiovisual")
+                version.setdefault("warnings", []).append(
+                    "No se pudo analizar el video: la cuerda y el traste salen solo del audio.")
         if audio_path is not None:
             project["stems"] = {"guitar": {"url": f"/api/media/{media_id}/stem/guitar", "offsetSec": params["trimStart"],
                                            "model": separation.MODEL, "label": "Guitarra separada (estimación)"}}

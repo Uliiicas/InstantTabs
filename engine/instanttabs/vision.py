@@ -83,6 +83,12 @@ def status() -> dict:
     hand = "red de la mano que pisa + " if hand_net.available() else ""
     return {"ok": ok, "detector": f"{hand}MediaPipe Hand Landmarker + mástil {neck}", "message": msg,
             "manualCalibration": True}
+    learned = neck_learned.available()
+    neck = "modelo aprendido" if learned else "OpenCV"
+    # ``learnedNeck``: la interfaz solo propone mirar el video si está el detector aprendido; el de
+    # OpenCV ubica mal el mástil en tomas reales y empeoraría la digitación.
+    return {"ok": ok, "detector": f"MediaPipe Hand Landmarker + mástil {neck}", "message": msg,
+            "learnedNeck": learned, "manualCalibration": True}
 
 
 # ------------------------------------------------------------------ cuadros

@@ -19,9 +19,9 @@ interface Props {
 }
 
 export function Setup({ media, onDone, onBack }: Props) {
-  // Modo audiovisual apagado por defecto: el detector de mástil todavía falla con tomas
-  // reales (ver docs/PRUEBAS.md) y empeoraría la digitación. Se puede activar a mano.
-  const [useVideo, setUseVideo] = useState(false);
+  // null = sin tocar: se mira el video siempre que esté el detector de mástil aprendido. Con el
+  // detector OpenCV (respaldo) queda apagado: falla con tomas reales (ver docs/PRUEBAS.md).
+  const [videoChoice, setVideoChoice] = useState<boolean | null>(null);
   // Un enlace de YouTube o Instagram casi siempre es una grabación con banda: se propone
   // «Con banda» y separar la guitarra, que evita transcribir el bajo y los teclados.
   const [mode, setMode] = useState<"solo" | "band">(media.sourceKind ? "band" : "solo");
@@ -52,11 +52,20 @@ export function Setup({ media, onDone, onBack }: Props) {
     if (parts.length >= 4 && parts.length <= 8 && parts.every((x) => x !== null)) setTuning(parts as number[]);
   }
 
+  function wantsVideo(h: Health | null) {
+    const v = h?.checks.vision;
+    return !!v?.ok && (videoChoice ?? !!v.learnedNeck);
+  }
+
   async function start() {
     setError(null);
+    // El estado puede no haber llegado todavía (la primera vez tarda): se espera para no perder
+    // en silencio la separación ni el video.
+    const h = health ?? (await api.health().catch(() => null));
+    if (h && !health) setHealth(h);
     const params = {
       mode,
-      useStem: mode === "band" && useStem && sepOk,
+      useStem: mode === "band" && useStem && !!h?.checks.separator?.ok,
       trimStart,
       trimEnd: trimEnd >= (media.durationSec || 0) - 0.01 ? null : trimEnd,
       tuning,
@@ -64,7 +73,7 @@ export function Setup({ media, onDone, onBack }: Props) {
       frets,
     };
     try {
-      const j = await api.startAnalysis(media.id, params, title, media.hasVideo && visionOk && useVideo);
+      const j = await api.startAnalysis(media.id, params, title, media.hasVideo && wantsVideo(h));
       setJob(j);
       const done = await pollJob(j.id, setJob, stop.current);
       if (done.state === "done") onDone(done.result.projectId);
@@ -77,6 +86,8 @@ export function Setup({ media, onDone, onBack }: Props) {
   const running = job && (job.state === "running" || job.state === "queued");
   const sepOk = !!health?.checks.separator?.ok;
   const visionOk = !!health?.checks.vision?.ok;
+  const learnedNeck = !!health?.checks.vision?.learnedNeck;
+  const useVideo = wantsVideo(health);
   const parsed = tuningText.split(/[\s,]+/).filter(Boolean).map(parseNote);
   const tuningValid = parsed.length >= 4 && parsed.length <= 8 && parsed.every((x) => x !== null);
 
@@ -157,11 +168,13 @@ export function Setup({ media, onDone, onBack }: Props) {
             <div className="field">
               <label>Posición en el mástil</label>
               <label className="row small" style={{ color: "var(--text)" }}>
-                <input type="checkbox" data-testid="use-video" checked={visionOk && useVideo} disabled={!visionOk} onChange={(e) => setUseVideo(e.target.checked)} />
+                <input type="checkbox" data-testid="use-video" checked={useVideo} disabled={!visionOk} onChange={(e) => setVideoChoice(e.target.checked)} />
                 Mirar el video para saber dónde pisa la mano (modo audiovisual)
               </label>
               <span className="muted small">
-                {visionOk
+                {visionOk && !learnedNeck
+                  ? "Apagado porque falta el detector de mástil aprendido, que se descarga al abrir la app con conexión. El de respaldo se equivoca con videos reales."
+                  : visionOk
                   ? "Localiza el mástil y la mano y elige entre las posiciones posibles de cada nota. Se guarda también la versión solo de audio para comparar."
                   : `No disponible: ${health?.checks.vision?.message ?? "falta el módulo de visión"}`}
               </span>
