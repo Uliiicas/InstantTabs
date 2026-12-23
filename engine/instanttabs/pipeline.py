@@ -28,6 +28,7 @@ DEFAULT_PARAMS = {
     "frameThreshold": None,
     "useStem": False,        # usar pista de guitarra separada si existe
     "ignoreRepeats": True,   # apartar ecos de delay, repeticiones de looper y armónicos
+    "ignoreAccompaniment": False,  # apartar la guitarra de acompañamiento (necesita el modelo compañero)
 }
 
 
@@ -75,6 +76,7 @@ def normalize_params(p: dict | None) -> dict:
     out["frameThreshold"] = _num(out["frameThreshold"], "umbral de notas", 0.05, 0.95)
     out["useStem"] = bool(out["useStem"])
     out["ignoreRepeats"] = bool(out["ignoreRepeats"])
+    out["ignoreAccompaniment"] = bool(out["ignoreAccompaniment"])
     return out
 
 
@@ -82,6 +84,23 @@ def cache_key(media_sha: str, params: dict) -> str:
     fp = transcribe.model_fingerprint()
     blob = json.dumps({"media": media_sha, "params": params, "engine": ENGINE_VERSION, "model": fp}, sort_keys=True)
     return hashlib.sha256(blob.encode()).hexdigest()[:24]
+
+
+ACCOMP_MAX_LEAD = 0.05  # activación media del compañero por debajo de esto = acompañamiento
+
+
+def split_accompaniment(notes: list, lead: np.ndarray) -> tuple[list, list]:
+    """Aparta las notas que el modelo compañero (entrenado para la guitarra principal) no marca."""
+    keep, drop = [], []
+    for n in notes:
+        f0 = transcribe.time_to_frame(n.start, lead.shape[0])
+        f1 = max(f0 + 1, transcribe.time_to_frame(n.end, lead.shape[0]))
+        pi = n.midi - 21
+        if 0 <= pi < lead.shape[1] and float(np.mean(lead[f0:f1, pi])) < ACCOMP_MAX_LEAD:
+            drop.append(n)
+        else:
+            keep.append(n)
+    return keep, drop
 
 
 class Progress:
@@ -147,7 +166,16 @@ def analyze(path: Path, params: dict | None = None, *, media_sha: str | None = N
         for reason, lst in (("delay", rep.echoes), ("loop", rep.looped), ("harmonic", harm)):
             ignored["notes"] += [{"t": round(n.start + offset, 4), "dur": round(n.end - n.start, 4), "midi": int(n.midi),
                                   "reason": reason} for n in lst]
-        ignored["notes"].sort(key=lambda x: (x["t"], x["midi"]))
+    ignored["accompaniment"] = 0
+    if p["ignoreAccompaniment"]:
+        if "lead" in output:
+            raw, acc = split_accompaniment(raw, output["lead"])
+            ignored["accompaniment"] = len(acc)
+            ignored["notes"] += [{"t": round(n.start + offset, 4), "dur": round(n.end - n.start, 4), "midi": int(n.midi),
+                                  "reason": "accompaniment"} for n in acc]
+        else:
+            ignored["accompaniment"] = None  # falta el modelo compañero
+    ignored["notes"].sort(key=lambda x: (x["t"], x["midi"]))
     if cancel and cancel():
         raise EngineError("cancelled", "Análisis cancelado.")
 
@@ -191,6 +219,11 @@ def analyze(path: Path, params: dict | None = None, *, media_sha: str | None = N
     if ignored["loop"]:
         warnings.append(f"Se apartaron {ignored['loop']['ignored']} notas repetidas por un looper "
                         f"(vuelta de {ignored['loop']['periodSec']:.1f} s).")
+    if ignored["accompaniment"] is None:
+        warnings.append("Para apartar la guitarra de acompañamiento hace falta el modelo compañero, "
+                        "que no está instalado: no se apartó nada.")
+    elif ignored["accompaniment"]:
+        warnings.append(f"Se apartaron {ignored['accompaniment']} notas que parecen de la guitarra de acompañamiento.")
     if ignored["harmonics"]:
         warnings.append(f"Se apartaron {ignored['harmonics']} armónicos que parecían notas aparte.")
     if any(e.get("outOfRange") for e in events):

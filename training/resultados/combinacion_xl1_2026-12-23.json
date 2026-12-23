@@ -1,0 +1,466 @@
+{
+ "fecha": "2026-12-23",
+ "pruebas": "datos/test (GuitarSet 05, Guitar-TECHS P3, EGSet12, distorsión simulada, guitarra principal + acompañamiento)",
+ "modelos": {
+  "e3": "modelo por defecto (0,6/0,3/35/0,35)",
+  "xl1": "refinador XL entrenado en la Mac de Ulises (20 000 pasos, con mezclas de guitarra principal + acompañamiento); no está en el repo"
+ },
+ "combinaciones": {
+  "max": "máximo por cuadro y nota de las salidas de e3 y xl1, umbrales de e3",
+  "max_o7": "igual con inicio 0,7",
+  "media50/70": "promedio",
+  "filtroXX": "notas de e3 que xl1 casi no marca (media < XX) se apartan",
+  "max+f05": "máximo + filtro 0,05"
+ },
+ "f1_precision_recall": {
+  "e3": {
+   "egset12": {
+    "f1": 0.779,
+    "precision": 0.889,
+    "recall": 0.694
+   },
+   "gs_dist": {
+    "f1": 0.781,
+    "precision": 0.806,
+    "recall": 0.757
+   },
+   "gtechs_amp": {
+    "f1": 0.803,
+    "precision": 0.869,
+    "recall": 0.746
+   },
+   "gtechs_dist": {
+    "f1": 0.554,
+    "precision": 0.65,
+    "recall": 0.484
+   },
+   "guitarset": {
+    "f1": 0.876,
+    "precision": 0.863,
+    "recall": 0.89
+   },
+   "lead_mix": {
+    "f1": 0.492,
+    "precision": 0.372,
+    "recall": 0.726
+   }
+  },
+  "xl1": {
+   "egset12": {
+    "f1": 0.703,
+    "precision": 0.906,
+    "recall": 0.575
+   },
+   "gs_dist": {
+    "f1": 0.777,
+    "precision": 0.859,
+    "recall": 0.709
+   },
+   "gtechs_amp": {
+    "f1": 0.655,
+    "precision": 0.863,
+    "recall": 0.528
+   },
+   "gtechs_dist": {
+    "f1": 0.549,
+    "precision": 0.716,
+    "recall": 0.446
+   },
+   "guitarset": {
+    "f1": 0.881,
+    "precision": 0.889,
+    "recall": 0.873
+   },
+   "lead_mix": {
+    "f1": 0.688,
+    "precision": 0.723,
+    "recall": 0.657
+   }
+  },
+  "media50": {
+   "egset12": {
+    "f1": 0.745,
+    "precision": 0.907,
+    "recall": 0.632
+   },
+   "gs_dist": {
+    "f1": 0.802,
+    "precision": 0.869,
+    "recall": 0.744
+   },
+   "gtechs_amp": {
+    "f1": 0.778,
+    "precision": 0.93,
+    "recall": 0.668
+   },
+   "gtechs_dist": {
+    "f1": 0.567,
+    "precision": 0.744,
+    "recall": 0.459
+   },
+   "guitarset": {
+    "f1": 0.895,
+    "precision": 0.902,
+    "recall": 0.889
+   },
+   "lead_mix": {
+    "f1": 0.607,
+    "precision": 0.538,
+    "recall": 0.696
+   }
+  },
+  "media70": {
+   "egset12": {
+    "f1": 0.763,
+    "precision": 0.907,
+    "recall": 0.659
+   },
+   "gs_dist": {
+    "f1": 0.8,
+    "precision": 0.856,
+    "recall": 0.752
+   },
+   "gtechs_amp": {
+    "f1": 0.801,
+    "precision": 0.917,
+    "recall": 0.71
+   },
+   "gtechs_dist": {
+    "f1": 0.577,
+    "precision": 0.74,
+    "recall": 0.473
+   },
+   "guitarset": {
+    "f1": 0.895,
+    "precision": 0.897,
+    "recall": 0.893
+   },
+   "lead_mix": {
+    "f1": 0.561,
+    "precision": 0.463,
+    "recall": 0.712
+   }
+  },
+  "max": {
+   "egset12": {
+    "f1": 0.786,
+    "precision": 0.871,
+    "recall": 0.715
+   },
+   "gs_dist": {
+    "f1": 0.795,
+    "precision": 0.776,
+    "recall": 0.815
+   },
+   "gtechs_amp": {
+    "f1": 0.8,
+    "precision": 0.841,
+    "recall": 0.762
+   },
+   "gtechs_dist": {
+    "f1": 0.584,
+    "precision": 0.624,
+    "recall": 0.549
+   },
+   "guitarset": {
+    "f1": 0.872,
+    "precision": 0.831,
+    "recall": 0.918
+   },
+   "lead_mix": {
+    "f1": 0.496,
+    "precision": 0.37,
+    "recall": 0.75
+   }
+  },
+  "filtro05": {
+   "egset12": {
+    "f1": 0.742,
+    "precision": 0.91,
+    "recall": 0.626
+   },
+   "gs_dist": {
+    "f1": 0.784,
+    "precision": 0.853,
+    "recall": 0.725
+   },
+   "gtechs_amp": {
+    "f1": 0.751,
+    "precision": 0.888,
+    "recall": 0.65
+   },
+   "gtechs_dist": {
+    "f1": 0.554,
+    "precision": 0.708,
+    "recall": 0.454
+   },
+   "guitarset": {
+    "f1": 0.879,
+    "precision": 0.878,
+    "recall": 0.88
+   },
+   "lead_mix": {
+    "f1": 0.648,
+    "precision": 0.611,
+    "recall": 0.69
+   }
+  },
+  "filtro10": {
+   "egset12": {
+    "f1": 0.736,
+    "precision": 0.915,
+    "recall": 0.615
+   },
+   "gs_dist": {
+    "f1": 0.779,
+    "precision": 0.862,
+    "recall": 0.71
+   },
+   "gtechs_amp": {
+    "f1": 0.73,
+    "precision": 0.889,
+    "recall": 0.62
+   },
+   "gtechs_dist": {
+    "f1": 0.545,
+    "precision": 0.714,
+    "recall": 0.441
+   },
+   "guitarset": {
+    "f1": 0.878,
+    "precision": 0.882,
+    "recall": 0.875
+   },
+   "lead_mix": {
+    "f1": 0.659,
+    "precision": 0.639,
+    "recall": 0.681
+   }
+  },
+  "filtro20": {
+   "egset12": {
+    "f1": 0.726,
+    "precision": 0.924,
+    "recall": 0.597
+   },
+   "gs_dist": {
+    "f1": 0.771,
+    "precision": 0.873,
+    "recall": 0.691
+   },
+   "gtechs_amp": {
+    "f1": 0.702,
+    "precision": 0.891,
+    "recall": 0.579
+   },
+   "gtechs_dist": {
+    "f1": 0.534,
+    "precision": 0.721,
+    "recall": 0.423
+   },
+   "guitarset": {
+    "f1": 0.877,
+    "precision": 0.887,
+    "recall": 0.867
+   },
+   "lead_mix": {
+    "f1": 0.67,
+    "precision": 0.675,
+    "recall": 0.665
+   }
+  },
+  "max_o7": {
+   "egset12": {
+    "f1": 0.774,
+    "precision": 0.879,
+    "recall": 0.692
+   },
+   "gs_dist": {
+    "f1": 0.789,
+    "precision": 0.789,
+    "recall": 0.788
+   },
+   "gtechs_amp": {
+    "f1": 0.803,
+    "precision": 0.868,
+    "recall": 0.747
+   },
+   "gtechs_dist": {
+    "f1": 0.578,
+    "precision": 0.643,
+    "recall": 0.524
+   },
+   "guitarset": {
+    "f1": 0.88,
+    "precision": 0.853,
+    "recall": 0.908
+   },
+   "lead_mix": {
+    "f1": 0.502,
+    "precision": 0.382,
+    "recall": 0.735
+   }
+  },
+  "max_o7_c5": {
+   "egset12": {
+    "f1": 0.779,
+    "precision": 0.91,
+    "recall": 0.681
+   },
+   "gs_dist": {
+    "f1": 0.807,
+    "precision": 0.846,
+    "recall": 0.772
+   },
+   "gtechs_amp": {
+    "f1": 0.805,
+    "precision": 0.901,
+    "recall": 0.727
+   },
+   "gtechs_dist": {
+    "f1": 0.59,
+    "precision": 0.74,
+    "recall": 0.491
+   },
+   "guitarset": {
+    "f1": 0.892,
+    "precision": 0.882,
+    "recall": 0.901
+   },
+   "lead_mix": {
+    "f1": 0.551,
+    "precision": 0.449,
+    "recall": 0.714
+   }
+  },
+  "max_f4": {
+   "egset12": {
+    "f1": 0.779,
+    "precision": 0.857,
+    "recall": 0.713
+   },
+   "gs_dist": {
+    "f1": 0.791,
+    "precision": 0.772,
+    "recall": 0.811
+   },
+   "gtechs_amp": {
+    "f1": 0.789,
+    "precision": 0.829,
+    "recall": 0.752
+   },
+   "gtechs_dist": {
+    "f1": 0.563,
+    "precision": 0.586,
+    "recall": 0.541
+   },
+   "guitarset": {
+    "f1": 0.873,
+    "precision": 0.834,
+    "recall": 0.915
+   },
+   "lead_mix": {
+    "f1": 0.488,
+    "precision": 0.363,
+    "recall": 0.745
+   }
+  },
+  "max+f02": {
+   "egset12": {
+    "f1": 0.756,
+    "precision": 0.887,
+    "recall": 0.659
+   },
+   "gs_dist": {
+    "f1": 0.8,
+    "precision": 0.807,
+    "recall": 0.794
+   },
+   "gtechs_amp": {
+    "f1": 0.759,
+    "precision": 0.851,
+    "recall": 0.686
+   },
+   "gtechs_dist": {
+    "f1": 0.586,
+    "precision": 0.659,
+    "recall": 0.527
+   },
+   "guitarset": {
+    "f1": 0.875,
+    "precision": 0.841,
+    "recall": 0.912
+   },
+   "lead_mix": {
+    "f1": 0.632,
+    "precision": 0.56,
+    "recall": 0.725
+   }
+  },
+  "max+f05": {
+   "egset12": {
+    "f1": 0.75,
+    "precision": 0.89,
+    "recall": 0.648
+   },
+   "gs_dist": {
+    "f1": 0.798,
+    "precision": 0.814,
+    "recall": 0.783
+   },
+   "gtechs_amp": {
+    "f1": 0.747,
+    "precision": 0.851,
+    "recall": 0.665
+   },
+   "gtechs_dist": {
+    "f1": 0.584,
+    "precision": 0.667,
+    "recall": 0.519
+   },
+   "guitarset": {
+    "f1": 0.874,
+    "precision": 0.844,
+    "recall": 0.908
+   },
+   "lead_mix": {
+    "f1": 0.648,
+    "precision": 0.592,
+    "recall": 0.716
+   }
+  },
+  "max_o7+f05": {
+   "egset12": {
+    "f1": 0.742,
+    "precision": 0.898,
+    "recall": 0.632
+   },
+   "gs_dist": {
+    "f1": 0.792,
+    "precision": 0.828,
+    "recall": 0.759
+   },
+   "gtechs_amp": {
+    "f1": 0.752,
+    "precision": 0.881,
+    "recall": 0.656
+   },
+   "gtechs_dist": {
+    "f1": 0.577,
+    "precision": 0.69,
+    "recall": 0.496
+   },
+   "guitarset": {
+    "f1": 0.882,
+    "precision": 0.866,
+    "recall": 0.898
+   },
+   "lead_mix": {
+    "f1": 0.652,
+    "precision": 0.608,
+    "recall": 0.702
+   }
+  }
+ },
+ "lectura": "max encuentra igual o más notas que e3 en todas las pruebas (recall +0,01 a +0,07) con F1 parecido o mejor; max+f05 sube la mezcla con acompañamiento de F1 0,49 a 0,65 sin perder recall ahí, pero en guitarra sola pierde notas (Guitar-TECHS recall 0,75 → 0,67), así que es opcional (ignoreAccompaniment)"
+}

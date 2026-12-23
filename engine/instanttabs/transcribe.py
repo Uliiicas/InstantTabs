@@ -35,6 +35,10 @@ class RawNote:
 
 
 CUSTOM_MODEL = Path(__file__).resolve().parents[1] / "models" / "instanttabs_notes.onnx"
+# Modelo compañero opcional (p. ej. xl1, entrenado también para reconocer la guitarra principal).
+# Si está, se corren los dos: por cada cuadro y nota se queda la activación más alta (encuentra igual o
+# más notas que cualquiera de los dos), y su salida «note» sirve para apartar el acompañamiento.
+COMPANION_MODEL = CUSTOM_MODEL.with_name("instanttabs_notes_companion.onnx")
 DEFAULT_CONFIG = {"onsetThreshold": 0.5, "frameThreshold": 0.3, "minNoteMs": 58.0, "gateMinConfidence": 0.5}
 
 
@@ -67,10 +71,29 @@ def model_path() -> Path:
     return _basic_pitch_path()
 
 
+def companion_path() -> Path | None:
+    """Modelo compañero: INSTANTTABS_NOTES_COMPANION (vacío = ninguno) o engine/models/instanttabs_notes_companion.onnx."""
+    env = os.environ.get("INSTANTTABS_NOTES_COMPANION")
+    if env is not None:
+        if not env:
+            return None
+        p = Path(env).expanduser()
+        if not p.is_file():
+            raise EngineError("model_missing", f"INSTANTTABS_NOTES_COMPANION apunta a un archivo inexistente: {p}")
+        return p
+    return COMPANION_MODEL if COMPANION_MODEL.is_file() else None
+
+
 def model_config() -> dict:
-    """Umbrales calibrados del modelo (JSON junto a los pesos); valores de Basic Pitch si no hay."""
+    """Umbrales calibrados del modelo (JSON junto a los pesos); valores de Basic Pitch si no hay.
+    Con modelo compañero, los umbrales de su JSON (si los trae) son los de la combinación."""
     cfg = dict(DEFAULT_CONFIG)
-    side = model_path().with_suffix(".json")
+    for side in [model_path().with_suffix(".json")] + ([c.with_suffix(".json")] if (c := companion_path()) else []):
+        _read_config(side, cfg)
+    return cfg
+
+
+def _read_config(side: Path, cfg: dict) -> None:
     if side.is_file():
         try:
             data = json.loads(side.read_text())
@@ -80,14 +103,16 @@ def model_config() -> dict:
             v = data.get(k)
             if isinstance(v, (int, float)) and not isinstance(v, bool):
                 cfg[k] = float(v)
-    return cfg
 
 
 def model_fingerprint() -> dict:
     p = model_path()
     from importlib.metadata import version
 
+    comp = companion_path()
+    extra = {"companion": comp.name, "companionSha256": hashlib.sha256(comp.read_bytes()).hexdigest()[:16]} if comp else {}
     return {
+        **extra,
         "name": "basic-pitch",
         "version": version("basic-pitch"),
         "weights": p.name,
@@ -98,29 +123,37 @@ def model_fingerprint() -> dict:
     }
 
 
-_MODEL = None
-_MODEL_PATH: Path | None = None
+_MODELS: dict[Path, object] = {}
 
 
-def load_model():
-    global _MODEL, _MODEL_PATH
-    if _MODEL is None or _MODEL_PATH != model_path():
+def _load(path: Path):
+    if path not in _MODELS:
         try:
             from basic_pitch.inference import Model
         except Exception as exc:
             raise EngineError("model_missing", "No se pudo cargar basic-pitch.", detail=str(exc)) from exc
-        _MODEL_PATH = model_path()
-        _MODEL = Model(_MODEL_PATH)
-    return _MODEL
+        if len(_MODELS) > 3:
+            _MODELS.clear()
+        _MODELS[path] = Model(path)
+    return _MODELS[path]
+
+
+def load_model():
+    return _load(model_path())
 
 
 def infer(audio: np.ndarray, progress: Callable[[float], None] | None = None,
           cancel: Callable[[], bool] | None = None) -> dict[str, np.ndarray]:
-    """Ejecuta el modelo sobre audio mono a 22 050 Hz y devuelve las matrices de salida."""
+    """Ejecuta el modelo sobre audio mono a 22 050 Hz y devuelve las matrices de salida.
+
+    Con modelo compañero, «note» y «onset» son el máximo de los dos, «contour» el del principal, y
+    «lead» la salida «note» del compañero (para apartar el acompañamiento)."""
     from basic_pitch.constants import AUDIO_N_SAMPLES, FFT_HOP
     from basic_pitch.inference import unwrap_output, window_audio_file
 
     model = load_model()
+    comp = companion_path()
+    second = _load(comp) if comp else None
     n_overlapping_frames = 30
     overlap_len = n_overlapping_frames * FFT_HOP
     hop_size = AUDIO_N_SAMPLES - overlap_len
@@ -128,10 +161,18 @@ def infer(audio: np.ndarray, progress: Callable[[float], None] | None = None,
     padded = np.concatenate([np.zeros(overlap_len // 2, dtype=np.float32), audio.astype(np.float32)])
     n_windows = max(1, int(np.ceil(padded.shape[0] / hop_size)))
     out: dict[str, list] = {"note": [], "onset": [], "contour": []}
+    if second is not None:
+        out["lead"] = []
     for i, (window, _) in enumerate(window_audio_file(padded, hop_size)):
         if cancel and cancel():
             raise EngineError("cancelled", "Análisis cancelado.")
-        res = model.predict(np.expand_dims(window, axis=0))
+        x = np.expand_dims(window, axis=0)
+        res = model.predict(x)
+        if second is not None:
+            r2 = second.predict(x)
+            out["lead"].append(r2["note"])
+            res = {"note": np.maximum(res["note"], r2["note"]), "onset": np.maximum(res["onset"], r2["onset"]),
+                   "contour": res["contour"]}
         for k, v in res.items():
             out[k].append(v)
         if progress:
