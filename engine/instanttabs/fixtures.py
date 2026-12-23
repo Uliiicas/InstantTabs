@@ -1,7 +1,7 @@
 """Material de prueba original con notas y tiempos conocidos.
 
 Genera audio de guitarra sintetizada (síntesis aditiva con armónicos que
-decaen, ataque de púa y ligera inarmonicidad) a partir de una partitura de
+decaen, ataque de púa y la inarmonicidad propia de cada cuerda) a partir de una partitura de
 referencia. Cada nota lleva cuerda y traste reales, así que también sirve para
 evaluar la digitación.
 
@@ -21,6 +21,9 @@ import soundfile as sf
 
 SR = 44100
 STANDARD_TUNING = [40, 45, 50, 55, 59, 64]  # E2 A2 D3 G3 B3 E4 (grave → aguda)
+# Rigidez al aire de un encordado eléctrico común, cuerda 1 a 6: corre los armónicos y se duplica cada
+# seis trastes. Es lo que hace sonar distinta la misma altura en dos cuerdas (ver position.py).
+STIFFNESS = [1.4e-5, 4.4e-5, 10.2e-5, 5.5e-5, 8.6e-5, 14e-5]
 
 
 @dataclass
@@ -63,8 +66,9 @@ def render_note(n: RefNote, sr: int = SR, seed: int = 0) -> np.ndarray:
     f0 = midi_to_hz(n.midi) * 2 ** (cents / 1200)
     phase = 2 * math.pi * np.cumsum(f0) / sr
     sig = np.zeros(length)
+    stiffness = STIFFNESS[(n.string - 1) % 6] * 2 ** (n.fret / 6)
     for k in range(1, 13):
-        inharm = math.sqrt(1 + 0.00008 * k * k)
+        inharm = math.sqrt(1 + stiffness * k * k)
         amp = (1.0 / k) * math.exp(-0.15 * (k - 1)) * (0.6 + 0.4 * math.sin(k * 1.3))
         decay = np.exp(-t * (1.5 + 0.9 * k))
         sig += amp * decay * np.sin(k * inharm * phase + rng.uniform(0, 2 * math.pi))

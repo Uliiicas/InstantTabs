@@ -86,6 +86,13 @@ def test_digitacion_con_cuerda_real(base):
         assert n["fingeringConfidence"] <= 0.85, "la cuerda inferida por audio nunca es certeza"
 
 
+def test_digitacion_sin_modelo_de_posicion(fixtures_dir, monkeypatch):
+    monkeypatch.setenv("INSTANTTABS_POSITION_MODEL", "none")
+    res, ref = analyze(fixtures_dir, "riff_am")
+    m = note_metrics(ref["notes"], res["notes"])
+    assert m["fingeringAccuracy"] >= 0.85, m["fingeringErrors"]
+
+
 def test_recorte_conserva_reloj_original(fixtures_dir):
     res = pipeline.analyze(fixtures_dir / "riff_am.wav", {"trimStart": 5.5, "trimEnd": 9.5})
     assert res["notes"] and min(n["t"] for n in res["notes"]) > 5.8

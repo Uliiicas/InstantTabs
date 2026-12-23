@@ -278,6 +278,32 @@ parámetros elegidos en validación con GuitarSet 04 y Guitar-TECHS P1/P2):
 
 Detalle: `resultados/repeticiones_2026-12-21.json`.
 
+## Cuerda y traste (2026-12-23)
+
+`itrain/position.py` entrena el modelo de `engine/instanttabs/position.py` y
+`itrain/position_synth.py` genera las tomas simuladas (cuerdas rígidas con B conocido,
+amplificadores y mezcla con banda). Todo en CPU; el entrenamiento tarda unos 15 minutos.
+
+```bash
+cd training
+python -m itrain.position prepare descargas/ datos/posicion
+python -m itrain.position synth datos/posicion --count 2400
+python -m itrain.position train datos/posicion modelos/posicion --steps 6000 --epochs 8
+python -m itrain.position evaluate datos/posicion modelos/posicion
+```
+
+| Notas detectadas por la app, cuerda y traste exactos | Reglas | Modelo de posición |
+|---|---|---|
+| EGSet12, eléctrica limpia (1.064 notas) | 60 % | **84 %** |
+| EGSet12, separada de una banda simulada (762) | 45 % | **70 %** |
+| Guitar-TECHS P3, eléctrica limpia (1.272) | 57 % | **84 %** |
+| Guitar-TECHS P3, amplificador simulado (889) | 38 % | **75 %** |
+| Guitar-TECHS P3, separada de una banda simulada (988) | 44 % | **81 %** |
+| GuitarSet 05, limpia (688; misma guitarra que el entrenamiento) | 38 % | **100 %** |
+| GuitarSet 05, amplificador simulado (670) | 39 % | **92 %** |
+| GuitarSet 05, separada de una banda simulada (669) | 35 % | **88 %** |
+
+Límites de estas cifras en `docs/PRUEBAS.md`.
 ## Modelo grande y guitarra principal (2026-12-22, en curso)
 
 - `realdata.py lead`: mezcla un «solo» de GuitarSet (o una DI de Guitar-TECHS)

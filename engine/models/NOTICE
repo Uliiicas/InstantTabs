@@ -14,6 +14,11 @@ https://github.com/pytorch/vision). Entrenado con el dataset «guitar» v3 de
 b101 en Roboflow Universe (https://universe.roboflow.com/b101/guitar-g65u6),
 licencia CC BY 4.0. El repositorio no incluye esas imágenes, solo los pesos.
 
+instanttabs_position.onnx, instanttabs_position.npz
+Modelo de posición (cuerda y traste) entrenado desde cero para InstantTabs con
+tomas simuladas propias, GuitarSet (Xi et al., ISMIR 2018, CC BY 4.0,
+https://guitarset.weebly.com/) y Guitar-TECHS (Pedroza et al., 2025, CC BY 4.0,
+https://guitar-techs.github.io/). No incluye audio de esos conjuntos.
 fret_num.onnx
 Red que numera los trastes. Entrenada por InstantTabs con fotos de Open Images V7
 (https://storage.googleapis.com/openimages/web/index.html): fotos de sus autores en

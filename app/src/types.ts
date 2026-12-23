@@ -28,6 +28,7 @@ export interface NoteEvent {
   fingeringConfidence: number;
   alternatives: { string: number; fret: number }[];
   outOfRange?: boolean;
+  stringScores?: { midi: number; log: (number | null)[] }; // lo escuchado: cuánto encaja cada cuerda (1 a 6)
   provenance: "audio" | "audiovisual" | "user";
   edited: boolean;
   original?: Partial<Pick<NoteEvent, "t" | "dur" | "midi" | "string" | "fret">>;
@@ -102,6 +103,7 @@ export interface Version {
   notes: NoteEvent[];
   phrases: Phrase[];
   warnings?: string[];
+  strings?: { thirdString: "lisa" | "entorchada"; stiffness: number[] } | null; // encordado medido en el audio
   timing?: Timing;
   key?: KeyInfo | null;
   basedOn?: string;

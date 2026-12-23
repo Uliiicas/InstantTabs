@@ -1,0 +1,63 @@
+{
+ "fecha": "2026-12-23",
+ "medida": "cuerda y traste exactos entre las notas acertadas por la app (solo audio)",
+ "notas": "amp y separado son simulados; EGSet12 y P3 se miraron al elegir SEQ_SCALE; GuitarSet 05 comparte guitarra con el entrenamiento",
+ "resultados": [
+  {
+   "conjunto": "EGSet12",
+   "sonido": "limpio",
+   "notas": 1064,
+   "reglas": 0.599,
+   "modelo": 0.838
+  },
+  {
+   "conjunto": "EGSet12",
+   "sonido": "separado",
+   "notas": 762,
+   "reglas": 0.454,
+   "modelo": 0.697
+  },
+  {
+   "conjunto": "Guitar-TECHS P3",
+   "sonido": "limpio",
+   "notas": 1272,
+   "reglas": 0.568,
+   "modelo": 0.838
+  },
+  {
+   "conjunto": "Guitar-TECHS P3",
+   "sonido": "amp",
+   "notas": 889,
+   "reglas": 0.382,
+   "modelo": 0.75
+  },
+  {
+   "conjunto": "Guitar-TECHS P3",
+   "sonido": "separado",
+   "notas": 988,
+   "reglas": 0.442,
+   "modelo": 0.807
+  },
+  {
+   "conjunto": "GuitarSet 05",
+   "sonido": "limpio",
+   "notas": 688,
+   "reglas": 0.382,
+   "modelo": 0.996
+  },
+  {
+   "conjunto": "GuitarSet 05",
+   "sonido": "amp",
+   "notas": 670,
+   "reglas": 0.388,
+   "modelo": 0.922
+  },
+  {
+   "conjunto": "GuitarSet 05",
+   "sonido": "separado",
+   "notas": 669,
+   "reglas": 0.351,
+   "modelo": 0.876
+  }
+ ]
+}

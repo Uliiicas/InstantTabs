@@ -14,7 +14,7 @@ from typing import Callable
 
 import numpy as np
 
-from . import ENGINE_VERSION, analysis, fingering, harmonics, media, repeats, transcribe
+from . import ENGINE_VERSION, analysis, fingering, harmonics, media, position, repeats, transcribe
 from .errors import EngineError
 
 DEFAULT_PARAMS = {
@@ -85,7 +85,8 @@ def normalize_params(p: dict | None) -> dict:
 
 def cache_key(media_sha: str, params: dict) -> str:
     fp = transcribe.model_fingerprint()
-    blob = json.dumps({"media": media_sha, "params": params, "engine": ENGINE_VERSION, "model": fp}, sort_keys=True)
+    blob = json.dumps({"media": media_sha, "params": params, "engine": ENGINE_VERSION, "model": fp,
+                       "position": position.fingerprint()}, sort_keys=True)
     return hashlib.sha256(blob.encode()).hexdigest()[:24]
 
 
@@ -228,8 +229,10 @@ def analyze(path: Path, params: dict | None = None, *, media_sha: str | None = N
     events = analysis.build_events(raw, offset)
     events = analysis.detect_techniques(events, onset_strength, analysis.contour_track(output["contour"], offset))
 
-    prog("analyze", 0.45, "Calculando digitación")
+    prog("analyze", 0.45, "Escuchando en qué cuerda sonó cada nota")
     inst = fingering.Instrument(p["tuning"], p["capo"], p["frets"])
+    strings = position.string_scores(audio, events, inst, offset, cancel)
+    prog("analyze", 0.6, "Calculando digitación")
     fingering.assign(events, inst, cancel=cancel)
     for e in events:
         src_e = e.pop("_legato_from", None)
@@ -281,6 +284,7 @@ def analyze(path: Path, params: dict | None = None, *, media_sha: str | None = N
         "notes": events,
         "phrases": phrases,
         "ignoredNotes": ignored,
+        "strings": strings,
         "warnings": warnings,
     }
     if cache_dir:

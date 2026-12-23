@@ -262,3 +262,51 @@ Cuerda y traste exactos entre las notas acertadas, contra la tablatura en pantal
 | «Cliffs of Dover» (Mr. Tabs) | 36 % | **41 %** |
 
 En «Cliffs of Dover» la cejuela queda fuera de cuadro desde los 45 s y el detector deja de dar evidencia; ahí la posición es la del audio. Por eso la casilla «Mirar el video» viene marcada cuando está el detector aprendido (`checks.vision.learnedNeck`). Sin él queda desmarcada: el detector OpenCV es el que falló con tomas reales y motivó apagarla en el PR 10. Sin evidencia visual la digitación es idéntica a la del audio (`test_sin_mano_ni_mastil_no_inventa_evidencia`) y, si el análisis del video se rompe, el proyecto conserva la versión de audio con un aviso (`test_api_fallo_de_vision_conserva_el_audio`).
+
+## Cuerda y traste aprendidos (2026-12-23)
+
+Se compara `position.py` con las reglas de `fingering.py` sobre las mismas notas detectadas por la app, solo con audio. Se cuentan las notas acertadas (altura y tiempo).
+
+| Notas detectadas por la app, cuerda y traste exactos | Reglas | Modelo de posición |
+|---|---|---|
+| EGSet12, eléctrica limpia (1.064 notas) | 60 % | **84 %** |
+| EGSet12, separada de una banda simulada (762) | 45 % | **70 %** |
+| Guitar-TECHS P3, eléctrica limpia (1.272) | 57 % | **84 %** |
+| Guitar-TECHS P3, amplificador simulado (889) | 38 % | **75 %** |
+| Guitar-TECHS P3, separada de una banda simulada (988) | 44 % | **81 %** |
+| GuitarSet 05, limpia (688; misma guitarra que el entrenamiento) | 38 % | **100 %** |
+| GuitarSet 05, amplificador simulado (670) | 39 % | **92 %** |
+| GuitarSet 05, separada de una banda simulada (669) | 35 % | **88 %** |
+
+Cómo leerlo:
+
+- Ninguno de esos intérpretes entrenó el modelo. La guitarra de GuitarSet 05 es la misma que la de los intérpretes 00–03, así que esas filas son optimistas; las que muestran cómo le va con otra guitarra son EGSet12 y Guitar-TECHS P3.
+- EGSet12 y Guitar-TECHS P3 se miraron durante el desarrollo (el peso de la secuencia se eligió viéndolos), así que no son un examen ciego. Ese es el de los tres videos con tablatura, que no se usaron para ajustar nada y todavía están por medirse.
+- El amplificador y la banda son simulados (`training/itrain/electric.py`).
+- El audio sintético del motor (`fixtures.py`) usaba la misma rigidez en todas las cuerdas, algo que no pasa en una guitarra real, y con el modelo el riff bajaba a 75 %. Ahora cada cuerda tiene la suya y da 100 %. Como esas rigideces son las típicas que supone el modelo, sirve para probar que todo está conectado, no para medir precisión.
+- El video sintético tampoco era ya un caso imposible para el audio. Las pruebas de fusión parten de una versión digitada con las reglas para seguir midiendo lo que aporta el video.
+- Tarda unos 5 s en 2.000 notas (4 núcleos).
+
+### Al juntarlo con la mano
+
+En 178 notas de 28 videos caseros ajenos (guitarras acústicas y clásicas, sonido de teléfono; cuerda y traste leídos a ojo), el modelo acertaba más que las reglas solo con audio (116 contra 105), pero con la mano a la vista empeoraba (147 contra 169): lo escuchado podía restar hasta 30 puntos y la mano, unos 4. Mezclando lo escuchado con «no sé» en las notas donde se ve la mano:
+
+| Peso de lo escuchado | 1 | 0,75 | **0,6** | 0,5 | 0,4 | 0,2 |
+|---|---|---|---|---|---|---|
+| Aciertos de 178 (red de la mano del PR 28) | 147 | 166 | **168** | 168 | 169 | 166 |
+
+En eléctrica (EGSet12 y Guitar-TECHS P3, audio real y mano *simulada* que se ve el 75 % del tiempo), bajar el peso cuesta poco si la mano acierta y más si falla:
+
+| Mano simulada | Sonido | Reglas + mano | Peso 1 | Peso 0,6 | Peso 0,4 |
+|---|---|---|---|---|---|
+| Acierta el 95 % | limpio | 87 % | 88 % | **90 %** | 91 % |
+| | amplificador simulado | 82 % | 92 % | **92 %** | 91 % |
+| | separado | 84 % | 92 % | **91 %** | 90 % |
+| Acierta el 85 % | limpio | 81 % | 87 % | **88 %** | 88 % |
+| | amplificador simulado | 76 % | 84 % | **83 %** | 82 % |
+| | separado | 79 % | 89 % | **87 %** | 86 % |
+| Acierta el 70 % | limpio | 71 % | 85 % | **82 %** | 79 % |
+| | amplificador simulado | 54 % | 77 % | **73 %** | 70 % |
+| | separado | 70 % | 82 % | **79 %** | 78 % |
+
+Se eligió 0,6. En los videos caseros quedan casi igualados el modelo con mano (168) y las reglas con mano (169): ahí la ganancia es solo donde la mano no se ve.

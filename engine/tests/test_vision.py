@@ -43,6 +43,17 @@ def videos(tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def audio_version(videos):
+    """Versión de audio digitada solo con las reglas: se equivoca, y así se ve lo que aporta el video."""
+    from instanttabs import pipeline
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("INSTANTTABS_POSITION_MODEL", "none")
+        return pipeline.analyze(videos["frontal"], {})
+
+
+@pytest.fixture(scope="session")
+def full_audio_version(videos):
+    """La que ve el usuario: con el modelo de posición, si está instalado."""
     from instanttabs import pipeline
 
     return pipeline.analyze(videos["frontal"], {})
@@ -128,14 +139,14 @@ def test_digitacion_audiovisual_supera_al_audio(videos, audio_version, name):
     assert len(tr.necks) == len(av["visualTrack"]["necks"]) and tr.hands
 
 
-def test_calibracion_manual(videos, audio_version):
+def test_calibracion_manual(videos, full_audio_version):
     from instanttabs import audiovisual
 
     ref = ref_of(videos["frontal"])
     pts = nm.apply(np.array(ref["homography"]), nm.calibration_points(6))
     cal = {k: [p[0] / ref["width"], p[1] / ref["height"]]
            for k, p in zip(("nutHigh", "nutLow", "f12High", "f12Low"), pts)}
-    av = audiovisual.analyze(videos["frontal"], audio_version, SETTINGS, calibration=cal)
+    av = audiovisual.analyze(videos["frontal"], full_audio_version, SETTINGS, calibration=cal)
     assert av["visualSummary"]["neck"] == "calibración manual"
     assert score(av, ref)[0] >= 0.9
 
@@ -151,13 +162,13 @@ def test_respeta_digitacion_del_usuario(videos, audio_version):
     assert (m["string"], m["fret"], m["provenance"]) == (1, 8, "user")
 
 
-def test_sin_mano_ni_mastil_no_inventa_evidencia(audio_version):
+def test_sin_mano_ni_mastil_no_inventa_evidencia(full_audio_version):
     from instanttabs import audiovisual
 
     empty = vision.VisualTrack(15, 960, 540)
-    av = audiovisual.fuse(audio_version, empty, SETTINGS)
+    av = audiovisual.fuse(full_audio_version, empty, SETTINGS)
     assert all(n["provenance"] == "audio" for n in av["notes"])
-    assert [(n["string"], n["fret"]) for n in av["notes"]] == [(n["string"], n["fret"]) for n in audio_version["notes"]]
+    assert [(n["string"], n["fret"]) for n in av["notes"]] == [(n["string"], n["fret"]) for n in full_audio_version["notes"]]
     assert any("mástil" in w for w in av["warnings"])
 
 
