@@ -67,7 +67,7 @@ Para probar sin enlace, usa las muestras originales de `samples/` (por ejemplo `
 | Notas simultáneas, bends, vibrato, slides | Verificada en sintético | El vibrato en la cuerda grave no se detectó (ver limitaciones) |
 | Hammer-on / pull-off | Implementada sin verificar | Heurística de ataque débil; sin caso sintético de referencia |
 | Tempo, compás, tonalidad, escala, frases | Verificada en sintético | El silencio no inventa frases |
-| Digitación (Viterbi con posición de la mano) | Verificada en sintético | 100 % en las tomas con cuerda conocida; ofrece alternativas |
+| Cuerda y traste (sonido de cada cuerda + movimiento de la mano) | Verificada con guitarra real limpia y con amplificador y banda simulados | 70–84 % exactos en guitarras que el modelo no conocía (reglas: 38–60 %); ofrece alternativas |
 | Caché por contenido, parámetros y versión del modelo | Verificada | `test_cache_por_contenido_y_parametros` |
 | Separación de guitarra (Demucs htdemucs_6s) | Implementada sin verificar | Opcional; no se instaló PyTorch aquí |
 | Video + frase + tab con cursor + mástil sincronizados | Verificada | Desfase de la interfaz p95 6 ms a 1× y 12 ms a 0,5× |
@@ -91,6 +91,7 @@ Para probar sin enlace, usa las muestras originales de `samples/` (por ejemplo `
 |---|---|---|
 | Basic Pitch (Spotify), modelo ICASSP 2022 en ONNX, incluido en el paquete `basic-pitch==0.4.0` | Apache-2.0 | 230 KB de pesos |
 | Modelo de notas de InstantTabs (`engine/models/instanttabs_notes.onnx`, predeterminado): Basic Pitch + refinador e3 entrenado con audio sintético propio, GuitarSet (Xi et al. 2018, CC BY 4.0) y Guitar-TECHS (Pedroza et al. 2025, CC BY 4.0) | Apache-2.0 (deriva de Basic Pitch, ver `engine/models/NOTICE`); datos de entrenamiento con crédito CC BY a GuitarSet y Guitar-TECHS | 587 KB |
+| Modelo de posición (`engine/models/instanttabs_position.{onnx,npz}`): cuerda y traste, entrenado con tomas simuladas propias, GuitarSet y Guitar-TECHS | Crédito CC BY 4.0 a GuitarSet y Guitar-TECHS (`engine/models/NOTICE`) | 683 KB |
 | onnxruntime (CPU) | MIT | unos 15 MB |
 | Demucs `htdemucs_6s` (opcional) | MIT | unos 80 MB de pesos más PyTorch |
 | yt-dlp | Unlicense | 3 MB |
@@ -114,5 +115,5 @@ Documentación: [`docs/DECISIONES.md`](docs/DECISIONES.md) (decisiones y registr
 - La transcripción se ha medido con audio sintético. En grabaciones reales con distorsión, reverberación o banda, la precisión bajará; todavía no hay una toma real autorizada evaluada.
 - El ataque de un slide se detecta cuando la nota llega a su altura, unos 50 ms tarde.
 - El vibrato poco profundo en las cuerdas graves puede no detectarse.
-- Sin video, la cuerda se infiere solo del audio: con varias digitaciones posibles se elige la más cómoda y se ofrecen las demás.
+- Sin video, la cuerda se infiere del sonido y del movimiento habitual de la mano. Con distorsión o banda acierta menos, y se ofrecen las demás posiciones posibles.
 - Modo audiovisual: la detección automática del mástil busca trastes rectos y cuerdas largas, y supone que la 6.ª cuerda queda arriba en la imagen (guitarrista de frente). Con el mástil muy de perfil, poca luz, movimiento rápido o el mástil cortado, puede fallar: entonces conviene calibrar a mano (vale si la cámara está fija). La mano se ve en 2D, así que la cuerda exacta es menos segura que la zona de trastes. Solo se ha medido con video sintético; falta una toma real.

@@ -22,3 +22,9 @@ sus umbrales son los de la combinación. Hoy no viene en el repositorio (xl1 est
 ## Modelo de mástil (modo audiovisual)
 
 `neck_seg.onnx` (28 MB, float16) segmenta en cada cuadro el diapasón, los trastes y la cejuela. Es una U-Net con codificador ResNet-18 (pesos ImageNet de torchvision, BSD-3) entrenada con el módulo `training/neck` sobre el dataset «guitar» v3 de b101 en Roboflow Universe (2.130 fotos, CC BY 4.0, https://universe.roboflow.com/b101/guitar-g65u6), con aumentos que imitan luz de escenario, video SD y planos lejanos. En validación coincide con las máscaras marcadas en un 94 % (diapasón), 79 % (trastes) y 85 % (cejuela). `engine/instanttabs/neck_learned.py` saca de esas máscaras el eje del mástil, numera los trastes con el temperamento igual y arma la cuadrícula que usa el resto del modo audiovisual. No está en el repositorio: `iniciar.sh` lo baja del Release `modelo-mastil-v1` de GitHub y verifica su sha256. Si falta el archivo, se usa el detector anterior (OpenCV). Otra ruta: `INSTANTTABS_NECK_MODEL`.
+
+## Modelo de posición (cuerda y traste)
+
+`instanttabs_position.onnx` (631 KB) y `instanttabs_position.npz` (52 KB) eligen en qué cuerda y traste se tocó cada nota (`engine/instanttabs/position.py`). Hacen falta los dos; si faltan, se usan las reglas de `fingering.py`. Otra ruta: `INSTANTTABS_POSITION_MODEL=/ruta/instanttabs_position.npz` (el `.onnx` va al lado); `none` lo apaga.
+
+Entrenado desde cero con `training/itrain/position.py`: 2.400 tomas simuladas propias, GuitarSet (intérpretes 00–03) y Guitar-TECHS (P1 y P2), ambos CC BY 4.0 con los créditos de arriba. EGSet12 (CC BY 4.0) solo se usó para medir. No incluye audio.

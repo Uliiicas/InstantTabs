@@ -9,6 +9,9 @@ alcanzables). Después un Viterbi sobre los grupos minimiza:
   cuerda, cortar una nota que sigue sonando en la misma cuerda, y romper un
   ligado (hammer-on/pull-off/slide/bend deben seguir en la misma cuerda).
 
+Con guitarras de seis cuerdas y el modelo de posición instalado, ``assign`` usa lo aprendido de
+guitarristas reales (``position.py``); las reglas de este archivo quedan para el resto.
+
 La cuerda que sale de aquí es una inferencia a partir del audio; la interfaz
 la presenta como estimación.
 """
@@ -161,6 +164,7 @@ def assign(notes: list[dict], inst: Instrument, beam: int = 60, cancel=None, ext
     ``extra(n, cuerda, traste)`` suma un coste por candidato (evidencia visual) y ``seen(n)``
     indica si la nota tiene esa evidencia: solo entonces la confianza puede superar 0,85.
     """
+    from . import position
     from .errors import EngineError
 
     if not notes:
@@ -169,6 +173,9 @@ def assign(notes: list[dict], inst: Instrument, beam: int = 60, cancel=None, ext
         n.setdefault("string", None)
         n.setdefault("fret", None)
         n["unplayable"] = False
+    if position.usable(inst):
+        position.assign(notes, inst, extra=extra, seen=seen, cancel=cancel)
+        return notes
     # Agrupar por ataque simultáneo
     groups: list[list[dict]] = []
     for n in notes:

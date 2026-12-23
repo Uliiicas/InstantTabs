@@ -16,6 +16,7 @@ Fuente de verdad compartida por el motor (`engine/instanttabs`) y la interfaz (`
 | `string`, `fret` | entero o null | null si `outOfRange` (fuera del instrumento) o `unplayable` (no cabe en una cuerda libre del acorde) |
 | `fingeringConfidence` | 0–0,85 (1 si la confirma el usuario) | |
 | `alternatives` | `[{string, fret}]` | Otras digitaciones plausibles |
+| `stringScores` | `{midi, log: [6]}` o ausente | Evidencia del sonido por cuerda (1 a 6), en logaritmo y con 0 en la mejor; `null` si la altura no cabe en esa cuerda. Se ignora si `midi` ya no es el de la nota |
 | `provenance` | `audio` \| `audiovisual` \| `user` | |
 | `edited`, `original` | bool, objeto | `original` guarda la estimación para poder restaurarla |
 | `legatoFrom` | id | Nota de origen de un hammer-on o pull-off |
@@ -35,6 +36,8 @@ Fuente de verdad compartida por el motor (`engine/instanttabs`) y la interfaz (`
   key, versions: {<id>: {id, label, source, createdAt, engine, params, notes, phrases, warnings}},
   activeVersion, stems: {guitar: {url, offsetSec, model, label}}, calibration }
 ```
+
+Una versión hecha con el modelo de posición puede llevar `strings {thirdString: lisa|entorchada, stiffness: [6]}`: el encordado que se midió en la grabación (`null` sin el modelo).
 
 Una versión audiovisual (`source: "audiovisual"`) añade `basedOn` (versión de audio de partida), `visualSummary {notes, seen, hidden, changedVsAudio, neck, neckConfidence}` y `visualTrack {fps, width, height, source, necks: [{t, H, confidence, frets, nut}], hands: [{t, tips, neck, onNeck}]}`. `H` es la homografía 3×3 del plano del mástil (ver `engine/instanttabs/neck_model.py`) a la imagen normalizada 0–1. `calibration` guarda puntos normalizados del video original, sin voltear.
 
