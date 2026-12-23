@@ -324,3 +324,30 @@ Medido en la Mac de Ulises contra la tablatura en pantalla, con la misma guitarr
 - Con video, medido sobre el PR 26: todavía sin la numeración de trastes ni la red de la mano del PR 28.
 - En Mr. Tabs, las notas con la mano a la vista dan 84 %; las demás, 59 %. Los errores que quedan son casi siempre la misma nota una cuerda al lado, unos cinco trastes más abajo.
 - Con lo escuchado a peso completo en vez de 0,6 daba 98, 92 y 64 %: casi igual. El valor no se eligió con estos videos.
+
+Con la red de la mano y la numeración de trastes (PR 28 y PR 32), que ven la mano en todas las notas comparadas:
+
+| Video | Reglas + mano nueva | Modelo + mano nueva |
+|---|---|---|
+| «Gravity» | 97,9 % | **98,6 %** |
+| Guthrie Govan | 94,3 % | **95,1 %** |
+| «Cliffs of Dover» (Mr. Tabs) | **92,0 %** | 90,6 % |
+
+### Cuánto pesa cada cosa cuando se ve la mano
+
+En Mr. Tabs, unas 27 notas tenían bien la yema y la app igual eligió otra cuerda. Los pesos se volvieron a elegir sin esos tres videos, con dos fuentes:
+
+- *177 notas reales* de los 28 videos caseros, con la red nueva de la mano. Reglas con mano: 164.
+- *Audio eléctrico real con mano simulada* (EGSet12 y Guitar-TECHS P3): cuatro yemas con el error medido de la red (y con 1,5 veces ese error), siempre a la vista.
+
+| Peso de la secuencia / de lo escuchado | 0,6 / 0,6 (antes) | 0,3 / 0,6 | **0,3 / 0,4** |
+|---|---|---|---|
+| Videos caseros, aciertos de 177 | 164 | 164 | **166** |
+| Eléctrica limpia, mano simulada | 94,7 % | 97,4 % | **97,7 %** |
+| Eléctrica con amplificador simulado | 95,8 % | 97,0 % | **96,8 %** |
+| Eléctrica separada de una banda simulada | 97,2 % | 98,2 % | **98,3 %** |
+| Limpia, 1,5 veces el error | 94,4 % | 96,7 % | **97,0 %** |
+| Amplificador, 1,5 veces el error | 95,0 % | 95,9 % | **96,1 %** |
+| Separada, 1,5 veces el error | 96,3 % | 97,5 % | **97,5 %** |
+
+La diferencia de 2 notas en los videos caseros está dentro del ruido; lo que decide es que ninguna fuente empeora. Las notas sin mano a la vista se digitan como antes. Falta repetir los tres videos de examen con estos pesos.

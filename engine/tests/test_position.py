@@ -68,6 +68,19 @@ def test_probabilidades_de_la_cadena_por_enumeracion(monkeypatch):
     assert np.allclose(p, marg / total, atol=1e-9)
 
 
+def test_peso_de_la_secuencia_por_nota():
+    """Un peso por nota: igual para todas da lo mismo que uno solo, y entre dos notas vale el mayor."""
+    w = weights()
+    t, midi, dur = np.array([0, .3, .6]), np.array([57, 60, 64]), np.array([.2, .2, .2])
+    _, bucket, over = pos.order_notes(t, midi, dur)
+    one, each, mixed = (pos.Chain(w, midi, bucket, over, pos.STANDARD, 24, s)
+                        for s in (.6, np.full(3, .6), np.array([.3, .3, .6])))
+    extra = np.zeros((3, 6))
+    assert np.allclose(one.posterior(extra)[1], each.posterior(extra)[1])
+    assert np.allclose(mixed.strings[1], one.strings[1]) and np.allclose(mixed.hands[0], one.hands[0] / 2)
+    assert np.allclose(mixed.emission[0][one.valid[0]], one.emission[0][one.valid[0]] / 2)
+
+
 @needs_model
 def test_el_sonido_distingue_dos_posiciones_de_la_misma_melodia():
     """Las mismas alturas tocadas abajo y arriba del mástil: el audio dice dónde, no una preferencia fija."""
