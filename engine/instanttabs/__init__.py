@@ -1,1 +1,1 @@
-ENGINE_VERSION = "0.1.3"  # 0.1.3: cuerda al aire con armónicos y bends dentro de una nota (invalida la caché)
+ENGINE_VERSION = "0.1.4"  # 0.1.4: bends desde el contorno del modelo (invalida la caché)
