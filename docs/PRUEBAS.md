@@ -313,12 +313,14 @@ Se eligió 0,6. En los videos caseros quedan casi igualados el modelo con mano (
 
 ### Los tres videos de examen (2026-12-23)
 
-Medido en la Mac de Ulises contra la tablatura en pantalla, solo con audio, con la misma guitarra separada y las mismas notas detectadas. Los videos no se usaron para ajustar nada y no se suben.
+Medido en la Mac de Ulises contra la tablatura en pantalla, con la misma guitarra separada y las mismas notas detectadas. Los videos no se usaron para ajustar nada y no se suben.
 
-| Video | Notas | Reglas | Modelo de posición |
-|---|---|---|---|
-| «Gravity» (cover) | 289 | 42 % | **96 %** |
-| Guthrie Govan, «Larry Carlton Style» (cover) | 268 | 43 % | **81 %** |
-| «Cliffs of Dover» (Mr. Tabs) | 840 | 37 % | **61 %** |
+| Video | Notas | Solo audio: reglas | Solo audio: modelo | Con video: reglas | Con video: modelo |
+|---|---|---|---|---|---|
+| «Gravity» (cover) | 289 | 42 % | **96 %** | 88 % | **99 %** |
+| Guthrie Govan, «Larry Carlton Style» (cover) | 268 | 43 % | **81 %** | 81 % | **92 %** |
+| «Cliffs of Dover» (Mr. Tabs) | 840 | 37 % | **61 %** | 42 % | **64 %** |
 
-En Mr. Tabs los errores que quedan son casi siempre la misma nota una cuerda al lado, unos cinco trastes más abajo. Falta repetir la medición con el video después de bajar el peso de lo escuchado a 0,6.
+- Con video, medido sobre el PR 26: todavía sin la numeración de trastes ni la red de la mano del PR 28.
+- En Mr. Tabs, las notas con la mano a la vista dan 84 %; las demás, 59 %. Los errores que quedan son casi siempre la misma nota una cuerda al lado, unos cinco trastes más abajo.
+- Con lo escuchado a peso completo en vez de 0,6 daba 98, 92 y 64 %: casi igual. El valor no se eligió con estos videos.
