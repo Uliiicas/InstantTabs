@@ -27,7 +27,7 @@ pausa() {
 if curl -fsS -m 2 "$URL/api/health" >/dev/null 2>&1; then
   echo "✔ InstantTabs ya está en marcha. Abriendo $URL"
   echo "  (Para buscar actualizaciones, ciérrala antes con Ctrl+C en su ventana y vuelve a abrirla.)"
-  open "$URL"
+  open "$URL/?v=$(date +%s)"
   exit 0
 fi
 

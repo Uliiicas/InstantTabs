@@ -436,8 +436,19 @@ def get_export(name: str):
 # ------------------------------------------------------------------ interfaz
 
 UI_DIR = Path(os.environ.get("INSTANTTABS_UI", Path(__file__).resolve().parents[2] / "app" / "dist"))
+
+
+class UIFiles(StaticFiles):
+    """Sin Cache-Control el navegador puede reutilizar un index.html viejo tras actualizar la app."""
+
+    def file_response(self, *args, **kwargs):
+        resp = super().file_response(*args, **kwargs)
+        resp.headers["Cache-Control"] = "no-cache"  # se guarda, pero siempre se revalida con el ETag
+        return resp
+
+
 if UI_DIR.exists():
-    app.mount("/", StaticFiles(directory=UI_DIR, html=True), name="ui")
+    app.mount("/", UIFiles(directory=UI_DIR, html=True), name="ui")
 else:
     @app.get("/")
     def no_ui():
@@ -455,7 +466,9 @@ def main() -> None:
         import threading
         import webbrowser
 
-        threading.Timer(1.2, lambda: webbrowser.open(f"http://127.0.0.1:{args.port}")).start()
+        # La dirección cambia en cada arranque para no abrir una copia guardada por versiones sin Cache-Control.
+        url = f"http://127.0.0.1:{args.port}/?v={int(time.time())}"
+        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
     print(f"InstantTabs {ENGINE_VERSION} en http://127.0.0.1:{args.port}  (datos en {store.home()})")
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
 
