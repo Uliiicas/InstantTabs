@@ -5,13 +5,17 @@ import { mkdirSync, writeFileSync } from "node:fs";
 const FIX = "e2e/.fixtures";
 const results: Record<string, unknown> = {};
 
-async function importAndAnalyze(page: Page, file = `${FIX}/riff_am.webm`) {
+/** ``video``: dejar «Mirar el video» como viene; por defecto se desmarca, porque la mayoría no lo necesita y tarda. */
+async function importAndAnalyze(page: Page, { video = false } = {}) {
+  const file = `${FIX}/riff_am.webm`;
   await page.goto("/");
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click("text=Elegir archivo…")]);
   await fc.setFiles(file);
   await page.waitForSelector("text=Preparar análisis");
+  const health = await (await page.request.get("/api/health")).json();
+  if (!video && health.checks.vision?.ok) await page.getByTestId("use-video").uncheck();
   await page.click('button.primary:has-text("Analizar")');
-  await page.waitForSelector("[data-testid=phrase-count]", { timeout: 90_000 });
+  await page.waitForSelector("[data-testid=phrase-count]", { timeout: 150_000 });
   await page.waitForFunction(() => (window as any).__instanttabs?.player?.media?.readyState >= 2);
 }
 
@@ -29,7 +33,7 @@ test.afterAll(() => {
 
 test("importa un video desconocido y muestra frase, tablatura y mástil", async ({ page }) => {
   const errors = watchConsole(page);
-  await importAndAnalyze(page);
+  await importAndAnalyze(page, { video: true });
   await expect(page.getByTestId("phrase-count")).toHaveText("Frase 1 de 2");
   await expect(page.locator(".tab-note")).toHaveCount(16);
   await expect(page.getByTestId("fretboard")).toBeVisible();
@@ -239,8 +243,8 @@ test("modo audiovisual: la mano decide la posición en el mástil y se compara c
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click("text=Elegir archivo…")]);
   await fc.setFiles(`${FIX}/mastil_sintetico.webm`);
   await page.waitForSelector("text=Preparar análisis");
-  // Apagado por defecto hasta que el detector funcione con tomas reales: se activa a mano.
-  await expect(page.getByTestId("use-video")).not.toBeChecked();
+  // Prendido por defecto si está el detector de mástil aprendido; sin él se activa a mano.
+  await expect(page.getByTestId("use-video")).toBeChecked({ checked: !!health.checks.vision.learnedNeck });
   await page.getByTestId("use-video").check();
   await page.click('button.primary:has-text("Analizar")');
   await page.waitForSelector("[data-testid=phrase-count]", { timeout: 150_000 });
