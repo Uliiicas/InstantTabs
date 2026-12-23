@@ -24,6 +24,7 @@ from pathlib import Path
 import numpy as np
 
 from . import neck_model as nm
+from .fret_comb import neck_region
 
 SIZE = 512
 EDGE = 0.61  # borde del diapasón en unidades de separación de cuerdas (≈ 43/35 / 2)
@@ -104,23 +105,19 @@ def _neck_box(prob: np.ndarray, box: tuple, w: int, h: int, grow: float = 1.35):
     parte del cuadro ocupa."""
     import cv2
 
-    m = (prob[..., 0] > 0.5).astype(np.uint8)
-    n, lab, st, _ = cv2.connectedComponentsWithStats(m, 8)
-    if n <= 1:
+    bw, bh = box[2] - box[0], box[3] - box[1]
+    k = SIZE / max(bw, bh)   # la red mira un cuadrado: acá se vuelve a las proporciones reales
+    size = max(1, round(bw * k)), max(1, round(bh * k))
+    pts = neck_region(cv2.resize(prob, size, interpolation=cv2.INTER_AREA), 0.0012)
+    if pts is None:
         return None
-    i = 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
-    area = st[i, cv2.CC_STAT_AREA]
-    if area < 0.0012 * m.size:
-        return None
-    ys, xs = np.nonzero(lab == i)
-    fx, fy = (box[2] - box[0]) / SIZE, (box[3] - box[1]) / SIZE
-    x0, x1 = box[0] + np.percentile(xs, [0.5, 99.5]) * fx
-    y0, y1 = box[1] + np.percentile(ys, [0.5, 99.5]) * fy
+    x0, x1 = box[0] + np.percentile(pts[:, 0], [0.5, 99.5]) / k
+    y0, y1 = box[1] + np.percentile(pts[:, 1], [0.5, 99.5]) / k
     side = max(120.0, max(x1 - x0, y1 - y0) * grow)
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     out = (int(max(0, cx - side / 2)), int(max(0, cy - side / 2)),
            int(min(w, cx + side / 2)), int(min(h, cy + side / 2)))
-    return out, area * fx * fy / (h * w)
+    return out, len(pts) / k ** 2 / (h * w)
 
 
 def segment_zoom(rgb: np.ndarray):

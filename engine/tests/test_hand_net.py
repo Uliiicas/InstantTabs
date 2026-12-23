@@ -117,6 +117,46 @@ def test_segunda_pasada_ubica_las_yemas_en_cada_cuadro(monkeypatch):
         assert np.allclose(o.tips_img, nm.apply(small, poses[i]) / [960, 540], atol=0.008)
 
 
+def picky(views):
+    """Como ``dots``, pero solo reconoce la mano si el índice está más cerca de las graves que el meñique."""
+    logp, hand = dots(views)
+    row = logp.max(3).argmax(2)
+    logp[row[:, hand_net.TIPS[0]] > row[:, hand_net.TIPS[3]]] = -np.log(logp[0, 0].size)
+    return logp, hand
+
+
+def test_filmado_desde_el_guitarrista_las_graves_estan_abajo(monkeypatch):
+    H = camera(960, 540, 0.8)
+    pose = [spot(5, 5), spot(4, 6), spot(3, 7), spot(2, 8)]
+    fake_video(monkeypatch, [paint(H, pose)] * 65)
+    monkeypatch.setattr(hand_net, "look", picky)
+    good = vision.NeckFit(H, 9.0, 9, True, 960, 540)
+    back = vision._turned(good)                 # lo que se ubica solo con el mástil: supone las graves arriba
+    track = vision.VisualTrack(15.0, 960, 540, hand_net=True)
+    calls = []
+
+    def look(fits):
+        calls.append(sum(f is not None for f in fits))
+        return vision._look_at_hand("x.mp4", track, fits, start=0.0, end=None, n_strings=6)
+
+    runs = [0] * 25 + [1] * 35 + [2] * 5        # tomas: bien puesta, al revés y una corta, que sigue al resto
+    fits = [good] * 25 + [back] * 40
+    looks = look(fits)
+    assert not looks[30].on_neck
+    assert vision._right_side_up(fits, looks, runs, look) == {1, 2}
+    for i in (3, 30, 62):
+        assert np.allclose(fits[i].H, H) and looks[i].on_neck
+        assert np.allclose(looks[i].tips_neck, hand_net.fret_string(np.array(pose)), atol=(0.12, 0.3))
+
+    # Si la mano se reconoce, no se vuelve a mirar; si no se reconoce de ninguna manera, no cambia nada
+    calls.clear()
+    assert vision._right_side_up(fits, looks, runs, look) == set() and not calls
+    fake_video(monkeypatch, [paint(H, [])] * 65)
+    fits = [good] * 65
+    assert vision._right_side_up(fits, look(fits), runs, look) == set() and calls == [65, 65]
+    assert all(f is good for f in fits)
+
+
 def test_un_mastil_al_reves_se_descarta_por_toma_y_no_por_un_cuadro():
     H = camera()
     fit = vision.NeckFit(H, 9.0, 9, True, 960, 540)

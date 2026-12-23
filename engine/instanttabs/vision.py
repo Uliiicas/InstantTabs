@@ -25,7 +25,7 @@ import itertools
 import math
 import os
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
 
@@ -934,6 +934,43 @@ def _look_at_hand(path: Path, track: VisualTrack, fits: list, *, start: float, e
     return out
 
 
+TURN_DOUBT = 0.45   # si en una toma la red de la mano duda más que esto, se prueba con las cuerdas al revés
+TURN_LEAD = 0.15    # y se le cree solo si así está bastante más segura
+TURN_FRAMES = 24    # cuadros para decidir una toma por sí sola; una más corta sigue al resto del video
+
+
+def _right_side_up(fits: list, looks: list, run_of, look) -> set:
+    """Da vuelta las cuerdas en las tomas filmadas desde el lado del guitarrista. El mástil se ubica
+    suponiendo que las graves quedan arriba en el cuadro; ahí quedan abajo, los trastes salen bien y las
+    cuerdas al revés. Lo nota la red de la mano: con el mástil invertido casi no reconoce la mano. Cambia
+    ``fits`` y ``looks`` (``look(fits)`` vuelve a mirar el video) y devuelve las tomas que cambió."""
+    runs: dict[int, list[int]] = {}
+    for i, (o, run) in enumerate(zip(looks, run_of)):
+        if o is not None:
+            runs.setdefault(run, []).append(i)
+    whole = [i for own in runs.values() for i in own]
+    runs = {run: own if len(own) >= TURN_FRAMES else whole for run, own in runs.items()}
+
+    def sure(obs, own):
+        return float(np.mean([obs[i].score if obs[i] is not None else 0.0 for i in own]))
+
+    doubt = {run: sure(looks, own) for run, own in runs.items()}
+    doubt = {run: s for run, s in doubt.items() if s < TURN_DOUBT}
+    if not doubt:
+        return set()
+    again = {i for run in doubt for i in runs[run]}
+    back = look([_turned(f) if i in again else None for i, f in enumerate(fits)])
+    bad = {run for run, s in doubt.items() if sure(back, runs[run]) > s + TURN_LEAD}
+    for i, run in enumerate(run_of):
+        if run in bad and back[i] is not None:
+            fits[i], looks[i] = _turned(fits[i]), back[i]
+    return bad
+
+
+def _turned(fit: NeckFit) -> NeckFit:
+    return replace(fit, H=fit.H @ np.diag([1.0, -1.0, 1.0]))
+
+
 def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n_strings: int = 6,
                   calibration: dict | None = None, fps: float = 15.0, width: int = 960,
                   neck_every: float = NECK_EVERY, progress=None, cancel=None) -> VisualTrack:
@@ -1008,8 +1045,16 @@ def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n
         fits = [manual] * len(frames)
     close: list = [None] * len(frames)
     if hand_net.available():
+        def look(fits_, progress=None):
+            return _look_at_hand(path, track, fits_, start=start, end=end, n_strings=n_strings, progress=progress, cancel=cancel)
+
         track.hand_net = True
-        close = _look_at_hand(path, track, fits, start=start, end=end, n_strings=n_strings, progress=progress, cancel=cancel)
+        close = look(fits, progress)
+        if manual is None:
+            run_of = path_.run_of if whole is not None else [0] * len(fits)
+            turned = _right_side_up(fits, close, run_of, look)
+            run_at = {t: run for (t, _), run in zip(frames, run_of)}
+            track.necks = [_turned(n) if run_at.get(n.t) in turned else n for n in track.necks]
     for (t, hands), fit, near in zip(frames, fits, close):
         obs = HandObs(t, [], [None] * 4, False, 0.0, "")
         if fit is not None and hands:

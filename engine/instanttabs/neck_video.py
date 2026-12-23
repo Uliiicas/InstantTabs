@@ -123,8 +123,11 @@ class NeckVideo:
         path.runs = [r for r in runs if r.confidence >= fn.MIN_CONF]
         path.doubtful = [r for r in runs if r.confidence < fn.MIN_CONF]
         owner = {k: r for r in reversed(path.runs) for k in r.fits}
+        for r in path.runs:      # los que la toma salteó por tener mal los trastes se ubican con sus vecinos
+            for k in range(min(r.fits), max(r.fits)):
+                owner.setdefault(k, r)
         index = {id(r): i for i, r in enumerate(path.runs)}
-        probes, smooth = {}, {}
+        probes, smooth, teeth = {}, {}, {}
         for r in path.runs:
             shift = {k: r.fret_shift(k) for k in r.fits}
             lo = max(0, min(f.lo + shift[k] for k, f in r.fits.items()))
@@ -133,23 +136,27 @@ class NeckVideo:
             probes[id(r)] = np.array([[a, y] for a in x for y in (-0.45, 0.45)])
         for k, r in owner.items():
             pr = probes[id(r)]
-            here = [nm.apply(self._plane(r, k), pr)]
+            here = [nm.apply(self._plane(r, k), pr)] if k in r.fits else []
             for step in (1, -1):    # los vecinos, llevados a este cuadro con el movimiento medido
                 m, j = np.eye(3), k
                 for _ in range(SMOOTH):
                     e = min(j, j + step)
                     j += step
-                    if j not in r.fits or owner.get(j) is not r or self.keys[e].motion is None:
+                    if owner.get(j) is not r or self.keys[e].motion is None:
                         break
                     a = np.r_[self.keys[e].motion, [[0, 0, 1]]]
                     m = m @ (np.linalg.inv(a) if step > 0 else a)
-                    here.append(nm.apply(m @ self._plane(r, j), pr))
-            smooth[k] = np.median(np.stack(here), axis=0)
+                    if j in r.fits:
+                        here.append(nm.apply(m @ self._plane(r, j), pr))
+            if here:
+                smooth[k] = np.median(np.stack(here), axis=0)
+        owner = {k: owner[k] for k in smooth}
         for k in sorted(owner):
             r = owner[k]
             H = nm.homography(probes[id(r)], smooth[k])
-            f = r.fits[k]
-            path.keys.append((self.keys[k].t, H, f.teeth, r.confidence, f.lo + r.fret_shift(k) <= 1))
+            q = max(j for j in r.fits if j <= k)
+            teeth[k] = r.fits[q].teeth
+            path.keys.append((self.keys[k].t, H, teeth[k], r.confidence, r.fits[q].lo + r.fret_shift(q) <= 1))
         for i, (t, k, m) in enumerate(self.steps):
             r = owner.get(k)
             if r is None or m is None:
@@ -160,7 +167,7 @@ class NeckVideo:
                 back = np.r_[m, [[0, 0, 1]]] @ np.linalg.inv(np.r_[nxt, [[0, 0, 1]]])
                 w = (t - self.keys[k].t) / (self.keys[k + 1].t - self.keys[k].t)
                 pos = (1 - w) * pos + w * nm.apply(back, smooth[k + 1])
-            path.frames[i] = (t, nm.homography(probes[id(r)], pos), r.fits[k].teeth, r.confidence)
+            path.frames[i] = (t, nm.homography(probes[id(r)], pos), teeth[k], r.confidence)
             path.run_of[i] = index[id(r)]
         return path
 

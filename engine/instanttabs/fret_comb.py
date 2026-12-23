@@ -25,6 +25,8 @@ import numpy as np
 
 Q = 2.0 ** (-1.0 / 12.0)
 MIN_AREA = 0.0015   # fracción mínima de la máscara que tiene que ocupar el diapasón
+RIVAL_AREA, RIVAL_LEAD = 0.12, 1.5   # tamaño (contra la mayor) y ventaja en trastes para preferir otra mancha
+GAP_RATIO = 0.17, 1.4   # largo de un hueco sobre el ancho del mástil: de 0,25 (traste 20) a 0,85 (traste 1) de frente
 CELL_W, CELL_H = 16, 64   # columnas por hueco y filas de la tira normalizada (2 anchos de mástil)
 
 
@@ -106,19 +108,50 @@ def _robust_line(t: np.ndarray, v: np.ndarray):
     return line
 
 
-def strip_from_mask(prob: np.ndarray) -> Strip | None:
-    """Endereza el mástil de la máscara ``H×W×3`` (diapasón, trastes, cejuela)."""
+def neck_region(prob: np.ndarray, min_area: float = MIN_AREA) -> np.ndarray | None:
+    """Píxeles (N×2) del diapasón en la máscara ``H×W×3``: la mancha más grande, salvo que otra se
+    parezca mucho más a un mástil. A la red a veces la confunden un teclado o una cortina, que ocupan
+    más lugar que el mástil pero no tienen trastes que sigan un peine."""
     import cv2
 
     mask = (prob[..., 0] > 0.5).astype(np.uint8)
     n, lab, st, _ = cv2.connectedComponentsWithStats(mask, 8)
-    if n <= 1:
+    area = st[1:, cv2.CC_STAT_AREA]
+    if n <= 1 or area.max() < min_area * mask.size:
         return None
-    i = 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
-    if st[i, cv2.CC_STAT_AREA] < MIN_AREA * mask.size:
-        return None
-    ys, xs = np.nonzero(lab == i)
-    pts = np.c_[xs, ys].astype(float)
+    big = [i for i in np.argsort(-area)[:4] if area[i] >= max(min_area * mask.size, RIVAL_AREA * area.max())]
+    best = big[0]
+    if len(big) > 1:
+        like = [_neck_likeness(prob, lab == i + 1) for i in big]
+        k = int(np.argmax(like))
+        if like[k] > RIVAL_LEAD * max(like[0], 0.5):
+            best = big[k]
+    ys, xs = np.nonzero(lab == best + 1)
+    return np.c_[xs, ys].astype(float)
+
+
+def _neck_likeness(prob: np.ndarray, region: np.ndarray) -> float:
+    """Cuántos trastes de la mancha explica un peine, si los huecos tienen proporciones de mástil."""
+    ys, xs = np.nonzero(region)
+    s = _strip(np.c_[xs, ys].astype(float))
+    if s is None:
+        return 0.0
+    ts, profile = fret_profile(prob * region[..., None], s)
+    peaks, power = fret_peaks(ts, profile, float(s.width((s.t0 + s.t1) / 2)))
+    best = max(fit_combs(peaks, power, s).values(), key=lambda c: c.score, default=None)
+    if best is None or best.score <= 0:
+        return 0.0
+    ratio = float(np.median(gap_ratio(s, best.abc, best.seen)))
+    return best.score if GAP_RATIO[0] < ratio < GAP_RATIO[1] else 0.25 * best.score
+
+
+def strip_from_mask(prob: np.ndarray) -> Strip | None:
+    """Endereza el mástil de la máscara ``H×W×3`` (diapasón, trastes, cejuela)."""
+    pts = neck_region(prob)
+    return None if pts is None else _strip(pts)
+
+
+def _strip(pts: np.ndarray) -> Strip | None:
     c = pts.mean(0)
     d = pts - c
     _, vec = np.linalg.eigh(np.cov(d.T))

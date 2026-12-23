@@ -10,6 +10,7 @@ cv2 = pytest.importorskip("cv2")
 
 from instanttabs import fret_comb as fc
 from instanttabs import fret_number as fn
+from instanttabs import neck_learned as nl
 from instanttabs import neck_model as nm
 from instanttabs import neck_video as nv
 from instanttabs import vision_fixtures as vf
@@ -81,10 +82,10 @@ def dots_look(strips, masks_, ratios, first):
     return out, np.full(len(strips), 10.0)
 
 
-def run_video(cams, monkeypatch, look=dots_look, hide=lambda i: (), fps=15.0):
+def run_video(cams, monkeypatch, look=dots_look, mark=lambda H_, i: masks(H_), fps=15.0):
     monkeypatch.setattr(fn, "look", look)
     now = {}
-    v = nv.NeckVideo(0.25, lambda rgb, t: (masks(now["H"], hide(now["i"])), 1.0, 0, 0))
+    v = nv.NeckVideo(0.25, lambda rgb, t: (mark(now["H"], now["i"]), 1.0, 0, 0))
     for i, c in enumerate(cams):
         now.update(H=c, i=i)
         v.add(i / fps, picture(c, i))
@@ -115,6 +116,22 @@ def test_el_peine_ubica_los_trastes_y_cuenta_los_tapados(body_left, hide):
     assert comb.error < 0.08
 
 
+def test_elige_la_mancha_que_parece_un_mastil_y_no_la_mas_grande():
+    H_ = camera(-0.5, 1.5, dy=90)
+    m = masks(H_)
+    assert (m[..., 0] > 0.5).sum() < 200 * 110
+    for x in (60, 75, 118, 131, 190, 205, 214, 250):   # una cortina: más grande, con pliegues desparejos
+        m[:110, x:x + 3, 1] = 1.0
+    m[:110, 55:255, 0] = 1.0
+    s = fc.strip_from_mask(m)
+    x, y = s.point(np.array(0.0), np.array(0.0))
+    assert abs(y - (H / 2 + 90)) < 6
+    # el recorte ampliado de la segunda pasada también va al mástil
+    x0, y0, x1, y1 = nl._neck_box(cv2.resize(m, (nl.SIZE, nl.SIZE), interpolation=cv2.INTER_AREA), (0, 0, W, H), W, H)[0]
+    nut, last = nm.apply(H_, [[0, 0], [nm.fret_x(21), 0]])
+    assert x0 < nut[0] and last[0] < x1 and y0 < nut[1] < y1
+
+
 def test_la_tira_normalizada_deja_los_puntos_en_el_centro_del_hueco():
     cam = camera(0.1, 0.55, tilt=-20)
     kf = fn.fill(fn.KeyFrame(0.0), masks(cam))
@@ -140,9 +157,26 @@ def sway(i, x0=0.1, width=0.5):
 def test_numera_sin_ver_la_cejuela_y_acompana_el_movimiento(monkeypatch, body_left):
     flip = np.array([[-1, 0, W], [0, 1, 0], [0, 0, 1.0]]) if body_left else np.eye(3)
     cams = [flip @ sway(i) for i in range(40)]
-    path = run_video(cams, monkeypatch, hide=lambda i: (5 + i // 8, 6 + i // 8))
+    path = run_video(cams, monkeypatch, mark=lambda H_, i: masks(H_, (5 + i // 8, 6 + i // 8)))
     assert len(path.keys) == 10 and not any(k[4] for k in path.keys)
     assert all(f is not None for f in path.frames)
+    e = np.array([np.abs(fret_errors(f[1], c)).max() for f, c in zip(path.frames, cams)])
+    assert e.max() < 0.3, e.round(2)
+
+
+def test_un_cuadro_mal_marcado_no_corta_la_toma(monkeypatch):
+    """La red marca trastes donde no hay (un reflejo, un cuadro borroso): se saltea y se ubica con los de al lado."""
+    def mark(H_, i):
+        m = masks(H_)
+        if i in (12, 24, 28):
+            m[..., 1] = 0
+            m[:, 15::23, 1] = m[:, 15::23, 0]
+        return m
+
+    cams = [sway(i) for i in range(45)]
+    path = run_video(cams, monkeypatch, mark=mark)
+    assert len(path.runs) == 1 and sorted(set(range(12)) - set(path.runs[0].fits)) == [3, 6, 7]
+    assert len(path.keys) == 12 and all(f is not None for f in path.frames)
     e = np.array([np.abs(fret_errors(f[1], c)).max() for f, c in zip(path.frames, cams)])
     assert e.max() < 0.3, e.round(2)
 

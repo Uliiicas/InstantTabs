@@ -40,6 +40,7 @@ PAD = 10               # huecos que se miran antes del primer diente visto
 MAX_FRAMES = 40        # cuadros por toma que entran en la mediana
 SHIFTS = np.arange(-40, 41)
 MIN_CONF = 0.9
+HOPS = 3               # hasta qué cuadro clave se busca seguir una toma si los del medio están mal marcados
 MIN_RUN = 3            # cuadros clave que tiene que durar una toma
 MIN_DIRECTION = 3.0    # log-evidencia del lado del cuerpo que baja la confianza a la mitad (lo normal es ~11)
 MIN_POINTS = 3.0       # dientes bien puestos por cuadro (en promedio) para confiar en el peine
@@ -231,44 +232,51 @@ def _same_view(a: KeyFrame, ia: tuple, fa: Fit, b: KeyFrame, ib: tuple, fb: Fit)
     return bool(both.sum() >= MIN_TEETH and _alike(ca[both], cb[both]) >= ALIKE)
 
 
+def _join(a: KeyFrame, f: Fit, b: KeyFrame, m: np.ndarray, body: int) -> Fit | None:
+    """Peine del cuadro ``b`` con la numeración de ``a``, sabiendo cuánto se movió el mástil (``m``)."""
+    j = np.arange(f.lo - 1, f.hi + 2)
+    t = _carry(a, f.abc, j, b, m)
+    good = np.isfinite(t)
+    if good.sum() < MIN_TEETH:
+        return None
+    j, t = j[good], t[good]
+    c = b.combs.get(body)
+    if c is not None and len(c.seen) >= MIN_TEETH:
+        o = _offset(c.abc, t, j)
+        if o and o[1] < LINK_TOL and o[2] < 0.3:
+            return Fit(c.abc, f.offset - o[0], len(c.seen), c.error, int(c.seen.min()), int(c.seen.max()), True)
+    z = fc.refit(j, t, b.peaks, b.power)
+    if z and z[2] < 0.1:
+        jp = fc.j_of(z[0], b.peaks)
+        near = (jp >= j[0] - 4) & (jp <= j[-1] + 4)      # ``nan`` (más allá del horizonte) queda afuera
+        hit = near & (np.abs(jp - np.round(jp)) < 0.18)
+        s = np.round(jp[hit]).astype(int)
+        if len(s) >= MIN_TEETH and b.power[hit].sum() >= EXPLAINED * b.power[near].sum():
+            return Fit(z[0], f.offset, len(s), z[2], int(s.min()), int(s.max()), False)
+    return None
+
+
 def _grow(frames: list, run: Run, q: int, step: int, taken: set) -> None:
+    """Agrega a la toma los cuadros clave que siguen a ``q``. Uno con los trastes mal marcados no la corta:
+    se prueba con los siguientes, sumando el movimiento medido."""
     import cv2
 
     here = frames[q].image()
-    while 0 <= q + step < len(frames):
-        p = q + step
-        a, b = frames[q], frames[p]
-        m = frames[min(q, p)].motion
-        if p in taken or b.strip is None or m is None:
-            return
-        if step < 0:
-            m = cv2.invertAffineTransform(m)
-        f = run.fits[q]
-        j = np.arange(f.lo - 1, f.hi + 2)
-        t = _carry(a, f.abc, j, b, m)
-        good = np.isfinite(t)
-        if good.sum() < MIN_TEETH:
-            return
-        j, t = j[good], t[good]
-        new = None
-        c = b.combs.get(run.body)
-        if c is not None and len(c.seen) >= MIN_TEETH:
-            o = _offset(c.abc, t, j)
-            if o and o[1] < LINK_TOL and o[2] < 0.3:
-                new = Fit(c.abc, f.offset - o[0], len(c.seen), c.error, int(c.seen.min()), int(c.seen.max()), True)
-        if new is None:
-            z = fc.refit(j, t, b.peaks, b.power)
-            if z and z[2] < 0.1:
-                jp = fc.j_of(z[0], b.peaks)
-                near = (jp >= j[0] - 4) & (jp <= j[-1] + 4)      # ``nan`` (más allá del horizonte) queda afuera
-                hit = near & (np.abs(jp - np.round(jp)) < 0.18)
-                s = np.round(jp[hit]).astype(int)
-                if len(s) >= MIN_TEETH and b.power[hit].sum() >= EXPLAINED * b.power[near].sum():
-                    new = Fit(z[0], f.offset, len(s), z[2], int(s.min()), int(s.max()), False)
-        if new is None:
-            return
-        there = b.image()
-        if not _same_view(a, here, f, b, there, new):
+    while True:
+        a, f, m = frames[q], run.fits[q], np.eye(3)
+        for p in range(q + step, q + step * (HOPS + 1), step):
+            if not 0 <= p < len(frames) or p in taken:
+                return
+            move = frames[min(p, p - step)].motion
+            if move is None or frames[p].strip is None:
+                return
+            m = np.r_[move if step > 0 else cv2.invertAffineTransform(move), [[0, 0, 1]]] @ m
+            new = _join(a, f, frames[p], m[:2], run.body)
+            if new is not None:
+                there = frames[p].image()
+                if _same_view(a, here, f, frames[p], there, new):
+                    break
+        else:
             return
         run.fits[p] = new
         taken.add(p)
