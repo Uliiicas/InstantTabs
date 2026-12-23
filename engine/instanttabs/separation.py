@@ -13,6 +13,7 @@ registro aparece sangrado. Por eso la interfaz la llama «guitarra separada
 from __future__ import annotations
 
 import importlib.util
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -22,6 +23,23 @@ from .errors import EngineError
 from .media import ffmpeg_bin
 
 MODEL = "htdemucs_6s"
+
+
+def shifts() -> int:
+    """Pasadas de Demucs con el audio corrido al azar, promediadas («shift trick»): más lento, quizá
+    una guitarra separada más limpia. INSTANTTABS_DEMUCS_SHIFTS (1 = una pasada, como siempre)."""
+    try:
+        n = int(os.environ.get("INSTANTTABS_DEMUCS_SHIFTS", "1"))
+    except ValueError:
+        n = 1
+    return max(1, min(20, n))
+
+
+def demucs_command(wav: Path, out_dir: Path) -> list[str]:
+    cmd = [sys.executable, "-m", "demucs", "-n", MODEL, "--two-stems", "guitar", "-d", device()]
+    if shifts() > 1:
+        cmd += ["--shifts", str(shifts())]
+    return cmd + ["-o", str(out_dir), str(wav)]
 
 
 def available() -> bool:
@@ -58,8 +76,7 @@ def separate_guitar(src: Path, out_dir: Path, start: float, end: float | None,
     cmd += ["-vn", "-ac", "2", "-ar", "44100", str(wav)]
     subprocess.run(cmd, check=True)
     progress("separate", 0.05, "Separando guitarra con Demucs (en CPU puede tardar varios minutos)")
-    proc = subprocess.Popen([sys.executable, "-m", "demucs", "-n", MODEL, "--two-stems", "guitar", "-d", device(),
-                             "-o", str(out_dir), str(wav)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    proc = subprocess.Popen(demucs_command(wav, out_dir), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     assert proc.stdout is not None
     for line in proc.stdout:
         if cancel():

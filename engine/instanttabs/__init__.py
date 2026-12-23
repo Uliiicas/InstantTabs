@@ -1,1 +1,1 @@
-ENGINE_VERSION = "0.1.4"  # 0.1.4: bends desde el contorno del modelo (invalida la caché)
+ENGINE_VERSION = "0.1.5"  # 0.1.5: bends con la altura fina del contorno y acompañamiento «auto» (invalida la caché)

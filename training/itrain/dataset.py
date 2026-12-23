@@ -27,6 +27,10 @@ def _one(args):
     rng = np.random.default_rng(seed)
     notes, fx = curriculum.make_clip(level, rng, seconds)
     audio, notes = synth.render(notes, seconds, rng, fx)
+    if fx.get("electrify"):
+        from . import electric
+
+        audio, fx["electric"] = electric.electrify(audio, rng, "train", p_clean=0.1, p_band=0.5)
     d = out / split / f"nivel{level}"
     d.mkdir(parents=True, exist_ok=True)
     name = f"n{level}_{idx:05d}"
@@ -36,7 +40,8 @@ def _one(args):
         "notes": [{"t": round(n.t, 5), "dur": round(n.end - n.t, 5), "midi": n.midi, "string": n.string,
                    "fret": n.fret, "technique": n.technique,
                    # curva de cents submuestreada a 86 fps para el objetivo de contorno
-                   "cents": np.round(n.f0_curve[:: 256], 1).tolist() if n.f0_curve is not None and n.technique else None}
+                   "cents": np.round(n.f0_curve[:: 256], 1).tolist() if n.f0_curve is not None and n.technique else None,
+                   **({"bendKind": n.curve.get("kind")} if n.curve else {})}
                   for n in sorted(notes, key=lambda x: (x.t, x.midi))],
     }
     (d / f"{name}.json").write_text(json.dumps(ref))

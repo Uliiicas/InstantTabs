@@ -28,7 +28,9 @@ DEFAULT_PARAMS = {
     "frameThreshold": None,
     "useStem": False,        # usar pista de guitarra separada si existe
     "ignoreRepeats": True,   # apartar ecos de delay, repeticiones de looper y armónicos
-    "ignoreAccompaniment": False,  # apartar la guitarra de acompañamiento (necesita el modelo compañero)
+    # apartar la guitarra de acompañamiento (necesita el modelo compañero): "auto" solo donde se nota otra
+    # guitarra, True siempre, False nunca
+    "ignoreAccompaniment": "auto",
 }
 
 
@@ -76,7 +78,8 @@ def normalize_params(p: dict | None) -> dict:
     out["frameThreshold"] = _num(out["frameThreshold"], "umbral de notas", 0.05, 0.95)
     out["useStem"] = bool(out["useStem"])
     out["ignoreRepeats"] = bool(out["ignoreRepeats"])
-    out["ignoreAccompaniment"] = bool(out["ignoreAccompaniment"])
+    acc = out["ignoreAccompaniment"]
+    out["ignoreAccompaniment"] = "auto" if acc in ("auto", None) else bool(acc)
     return out
 
 
@@ -87,16 +90,49 @@ def cache_key(media_sha: str, params: dict) -> str:
 
 
 ACCOMP_MAX_LEAD = 0.05  # activación media del compañero por debajo de esto = acompañamiento
+# Modo «auto»: el compañero también calla algunas notas reales de una guitarra sola (riffs, acordes), así
+# que solo se aparta donde marca menos del 80 % de las notas, señal de que suena otra guitarra (en las
+# mezclas de prueba marca la mitad; en guitarra sola, 85–100 %). La proporción se mide con las notas a
+# ±10 s de cada una (con menos de 15, en toda la toma).
+ACCOMP_AUTO_COVERAGE = 0.80
+ACCOMP_WINDOW = 10.0
+ACCOMP_MIN_NOTES = 15
 
 
-def split_accompaniment(notes: list, lead: np.ndarray) -> tuple[list, list]:
-    """Aparta las notas que el modelo compañero (entrenado para la guitarra principal) no marca."""
+def _lead_activation(n, lead: np.ndarray) -> float | None:
+    f0 = transcribe.time_to_frame(n.start, lead.shape[0])
+    f1 = max(f0 + 1, transcribe.time_to_frame(n.end, lead.shape[0]))
+    pi = n.midi - 21
+    return float(np.mean(lead[f0:f1, pi])) if 0 <= pi < lead.shape[1] else None
+
+
+def lead_coverage(notes: list, lead: np.ndarray) -> np.ndarray:
+    """Por nota: proporción de las notas cercanas que el compañero marca como guitarra principal."""
+    if not notes:
+        return np.zeros(0)
+    acts = [_lead_activation(n, lead) for n in notes]
+    marked = np.array([a is None or a >= ACCOMP_MAX_LEAD for a in acts], float)
+    starts = np.array([n.start for n in notes])
+    order = np.argsort(starts, kind="stable")
+    st, mk = starts[order], marked[order]
+    cs = np.concatenate([[0.0], np.cumsum(mk)])
+    lo = np.searchsorted(st, st - ACCOMP_WINDOW, side="left")
+    hi = np.searchsorted(st, st + ACCOMP_WINDOW, side="right")
+    cnt = hi - lo
+    cov_sorted = np.where(cnt >= ACCOMP_MIN_NOTES, (cs[hi] - cs[lo]) / np.maximum(cnt, 1), mk.mean())
+    cov = np.empty(len(notes))
+    cov[order] = cov_sorted
+    return cov
+
+
+def split_accompaniment(notes: list, lead: np.ndarray, auto: bool = False) -> tuple[list, list]:
+    """Aparta las notas que el modelo compañero (entrenado para la guitarra principal) no marca.
+    Con ``auto``, solo donde el compañero deja sin marcar más del 20 % de las notas cercanas."""
+    cov = lead_coverage(notes, lead) if auto else None
     keep, drop = [], []
-    for n in notes:
-        f0 = transcribe.time_to_frame(n.start, lead.shape[0])
-        f1 = max(f0 + 1, transcribe.time_to_frame(n.end, lead.shape[0]))
-        pi = n.midi - 21
-        if 0 <= pi < lead.shape[1] and float(np.mean(lead[f0:f1, pi])) < ACCOMP_MAX_LEAD:
+    for i, n in enumerate(notes):
+        a = _lead_activation(n, lead)
+        if a is not None and a < ACCOMP_MAX_LEAD and (cov is None or cov[i] < ACCOMP_AUTO_COVERAGE):
             drop.append(n)
         else:
             keep.append(n)
@@ -169,11 +205,11 @@ def analyze(path: Path, params: dict | None = None, *, media_sha: str | None = N
     ignored["accompaniment"] = 0
     if p["ignoreAccompaniment"]:
         if "lead" in output:
-            raw, acc = split_accompaniment(raw, output["lead"])
+            raw, acc = split_accompaniment(raw, output["lead"], auto=p["ignoreAccompaniment"] == "auto")
             ignored["accompaniment"] = len(acc)
             ignored["notes"] += [{"t": round(n.start + offset, 4), "dur": round(n.end - n.start, 4), "midi": int(n.midi),
                                   "reason": "accompaniment"} for n in acc]
-        else:
+        elif p["ignoreAccompaniment"] is True:
             ignored["accompaniment"] = None  # falta el modelo compañero
     ignored["notes"].sort(key=lambda x: (x["t"], x["midi"]))
     if cancel and cancel():
