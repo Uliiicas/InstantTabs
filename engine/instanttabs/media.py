@@ -69,6 +69,18 @@ class MediaInfo:
         }
 
 
+def _turned(video: dict) -> bool:
+    """¿El video se guarda acostado y se muestra parado? Los teléfonos filman así y lo anotan en los
+    metadatos; ffmpeg ya entrega los cuadros derechos, con el ancho y el alto cambiados."""
+    turns = [d.get("rotation") for d in video.get("side_data_list") or []] + [(video.get("tags") or {}).get("rotate")]
+    for t in turns:
+        try:
+            return round(float(t) / 90) % 2 == 1
+        except (TypeError, ValueError):
+            continue
+    return False
+
+
 def probe(path: Path) -> MediaInfo:
     cmd = [ffprobe_bin(), "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)]
     p = subprocess.run(cmd, capture_output=True, text=True)
@@ -94,12 +106,15 @@ def probe(path: Path) -> MediaInfo:
             fps = float(num) / float(den or 1)
         except (ValueError, ZeroDivisionError):
             fps = None
+    width, height = (int(video[k]) if video and video.get(k) else None for k in ("width", "height"))
+    if video and _turned(video):
+        width, height = height, width
     return MediaInfo(
         duration=duration,
         has_audio=audio is not None,
         has_video=video is not None,
-        width=int(video["width"]) if video and video.get("width") else None,
-        height=int(video["height"]) if video and video.get("height") else None,
+        width=width,
+        height=height,
         fps=fps,
         audio_start=float((audio or {}).get("start_time") or 0.0),
         video_start=float((video or {}).get("start_time") or 0.0),

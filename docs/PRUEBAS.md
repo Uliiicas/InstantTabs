@@ -192,6 +192,65 @@ Error mediano entre la cuadrícula y los trastes detectados (trastes 1 a 15, 40 
 
 Además, el mástil se calcula cada 0,25 s (antes 0,5), se suaviza con la mediana de 0,6 s, se interpola al instante de cada cuadro antes de ubicar los dedos, y una detección aislada (sin otra a menos de 0,6 s) se descarta: en una toma abierta de Cliffs of Dover las rayas de una chaqueta salieron como mástil en un solo cuadro. El movimiento de la cuadrícula entre cuadros clave bajó de 0,69 a 0,52 trastes por segundo (mediana) en The «Stratocaster» Tone y de 0,78 a 0,41 en Guthrie; el análisis de video tarda un 40 % más.
 
+## Numerar los trastes sin ver la cejuela (2026-12-23)
+
+En los tres videos de examen de Ulises, mirar el video sube la posición exacta (cuerda y traste) de 42 % a 88 % en Gravity y de 45 % a 81 % en Guthrie, pero en el Cliffs de Mr. Tabs solo de 36 % a 41 %: desde los 45 s la cejuela queda fuera del cuadro y el motor no sabía qué traste era cada uno.
+
+**Qué no sirve.** La separación entre trastes no alcanza para numerarlos: correr todos los números un lugar equivale a cambiar la escala del dibujo, y cualquier cámara ya la cambia. Tampoco dice de qué lado está el cuerpo. Medir el contraste en el centro de cada hueco (el intento anterior con los puntos) falla si la mano o un reflejo tapan uno.
+
+**Qué hace ahora** (`fret_comb.py`, `fret_number.py`, `neck_video.py`): en cada cuadro clave ajusta un «peine» con perspectiva a los trastes, sin número; encadena los cuadros con el movimiento medido punto por punto, así toda la toma comparte un solo número desconocido; saca la mediana en el tiempo del mástil enderezado, que borra la mano y deja los puntos; y una red chica (607 mil parámetros) dice qué traste es cada hueco, mirando a la vez puntos, clavijero, cuerpo y proporciones. Si la confianza no llega a 0,9, la toma queda sin número y esas notas usan solo el audio.
+
+**Examen**: 23 videos caseros de otras personas (YFCC100M, licencias CC BY y CC BY-SA, de 320×240 a 640×480), con los trastes marcados a ojo en 1.135 cuadros. No se usaron para entrenar. «Bien» es un error menor que 0,4 trastes en todo el mástil visible.
+
+| | Cuadros con mástil numerado | De esos, bien | Bien sobre el total |
+|---|---|---|---|
+| Antes (`neck_learned.detect` + suavizado) | 43 % | 30 % | 13 % |
+| Ahora | 94 % | 100 % | **94 %** |
+| Ahora, recortando el cuadro en el traste 5 (la cejuela no se ve nunca) | 60 % | 94 % | 57 % |
+
+- Lo que queda sin número en el primer examen es una guitarra clásica sin puntos y tramos sueltos muy movidos. En el recortado, la única numeración equivocada (2 trastes) es esa misma guitarra; en 25 % de los cuadros la red que marca el mástil no lo encuentra (primeros planos y mástiles cortados por el borde: es lo próximo a mejorar) y en 15 % faltan trastes o confianza.
+- **Cortes de plano**: dos cuadros solo se enlazan si los puntos seguidos se mueven como una sola pieza y si el mástil se parece con los dientes puestos como dice el enlace. Entre 1.010 pares de videos distintos el parecido fue menor que 0,25 en el 96 %; en 117 enlaces de la misma toma fue mayor en el 98 %.
+- **Tomas del mismo video**: una toma segura le presta el número a otra dudosa solo si las dos muestran la misma guitarra con claridad. Una primera versión aceptaba alineaciones flojas y corrió 2 y 3 trastes dos videos que solos estaban bien; con el criterio nuevo, 0 errores en 139 pares del primer examen y 1 en 100 del recortado.
+- Para revisar un video sin moverlo de la máquina: `python -m instanttabs.neck_video video.mp4` imprime las tomas, su confianza y las alternativas, sin imágenes.
+
+Falta: medir el efecto en la cuerda y el traste con los tres videos de examen, en la Mac de Ulises.
+
+## La mano que pisa, mirada sobre el mástil enderezado (2026-12-23)
+
+MediaPipe busca manos en todo el cuadro y pierde muchas de las que pisan (en Cliffs of Dover en vivo veía las dos manos en 42 de 75 cuadros). Con el mástil ya numerado se puede hacer algo mejor: enderezar cada cuadro para que el mástil se vea siempre igual, en milímetros, y que una red chica ubique ahí los dedos (`hand_net.py`). Es una segunda pasada sobre el video, a la resolución que haga falta para ver el mástil con ese detalle.
+
+**Entrenamiento.** Fotos de guitarristas de Open Images: 3.754 con la mano marcada por MediaPipe (y revisada por la primera versión de la red, que baja el peso de las marcas dudosas), 1.080 que MediaPipe no supo leer y leyó la red, y 406 sin mano sobre el mástil, elegidas a ojo. Los aumentos imitan videos: cuadros cortados, desenfoque, compresión, luces de color, soportes delante y tablaturas en pantalla. Los resultados de abajo son de la primera versión, entrenada solo con las fotos que marcó MediaPipe.
+
+**Exámenes**, con videos caseros de otras personas (YFCC100M, CC BY y CC BY-SA) que no entraron en el entrenamiento:
+
+1. *Yemas*: 409 yemas marcadas a ojo en 127 cuadros de 28 guitarristas.
+2. *Cuerda y traste*: 178 notas de 28 videos, con la posición leída a ojo en el cuadro del ataque. Quedaron afuera 36 en las que ni a ojo se distinguía, así que el número real es algo menor.
+
+| Yemas | Cuadros en los que ve la mano | Yemas halladas a menos de 1 cm | a menos de 2 cm |
+|---|---|---|---|
+| Antes (MediaPipe con recortes) | 92 de 127 | 44 % | 62 % |
+| Ahora | 127 de 127 | **78 %** | **95 %** |
+
+| Cuerda y traste, con el código del motor | Bien |
+|---|---|
+| Solo el audio (reglas de digitación) | 103 de 178 (58 %) |
+| Audio + MediaPipe, como antes | 140 de 178 (79 %) |
+| Audio + la red y la regla nueva | **169 de 178 (95 %)** |
+
+En los dos casos el mástil es el numerado con todo el video, así que la diferencia es solo de la mano. De los 9 errores que quedan, dos son de una guitarra con cejilla en el traste 2, uno de una mano fuera de cuadro y uno de una cuerda al aire con la mano levantada.
+
+**La regla que pasa de las yemas a la posición** se volvió a ajustar con esas notas, dejando siempre afuera el video que se mide. Los dos cambios que más pesan: la yema se ve en promedio 0,4 trastes por detrás del alambre y 0,76 cuerdas hacia las graves (se ve el dedo por encima, no el punto donde apoya), y se mira la mano entre 0 y 0,10 s después del ataque, porque antes todavía está llegando.
+
+**Qué se probó y no cambia nada**, medido con unas 3.000 notas de esos videos, según cuánto mejor explica la mano la altura que suena que las alturas vecinas:
+
+- 30 cuadros por segundo contra 15: igual (diferencia 0,000 ± 0,007), también en las 126 notas separadas por menos de 0,20 s. Casi no hay solos rápidos en ese material: falta medirlo con los videos de Ulises.
+- Combinar la red con MediaPipe, y calibrar en cada video cuánto se corre la yema.
+
+**La resolución sí importa en las frases rápidas**: con la imagen a la mitad se pierde poco en general (1,5 %), pero en las 30 notas separadas por menos de 0,15 s se pierde un 17 %, y a un tercio del tamaño, un 31 %. Por eso la segunda pasada lee el video a tamaño completo si el mástil se ve chico.
+
+Con la red puesta, MediaPipe queda para la otra mano (tapping) y ya no busca en recortes ampliados: eran la cuarta parte del tiempo del análisis y ponían muñecas falsas detrás de la cejuela, que anulaban cuadros buenos. Un mástil numerado al revés ahora se descarta por toma, cuando la mayoría de sus cuadros deja una muñeca sobre el clavijero.
+
+Falta: medir el efecto con los tres videos de examen, en la Mac de Ulises.
 ## Mirar el video por defecto (2026-12-23)
 
 Cuerda y traste exactos entre las notas acertadas, contra la tablatura en pantalla de tres videos (medido en la Mac de Ulises con el modelo e3 y el detector de mástil aprendido; los videos no se suben):

@@ -39,7 +39,7 @@ def hidden_spans(notes: list[dict], gap: float = 1.0) -> list[tuple[float, float
 REACH_DROP = 2.0
 
 
-def fuse(base: dict, track: vision.VisualTrack, settings: dict, *, weight: float = 2.2,
+def fuse(base: dict, track: vision.VisualTrack, settings: dict, *, weight: float = 1.0,
          only_ids: set[str] | None = None, cancel=None, drop_unreachable: bool = True) -> dict:
     """Devuelve una versión nueva (no modifica ``base``) con la digitación audiovisual.
 
