@@ -191,3 +191,15 @@ Error mediano entre la cuadrícula y los trastes detectados (trastes 1 a 15, 40 
 | Cliffs of Dover en vivo | 0,196 | 0,196 |
 
 Además, el mástil se calcula cada 0,25 s (antes 0,5), se suaviza con la mediana de 0,6 s, se interpola al instante de cada cuadro antes de ubicar los dedos, y una detección aislada (sin otra a menos de 0,6 s) se descarta: en una toma abierta de Cliffs of Dover las rayas de una chaqueta salieron como mástil en un solo cuadro. El movimiento de la cuadrícula entre cuadros clave bajó de 0,69 a 0,52 trastes por segundo (mediana) en The «Stratocaster» Tone y de 0,78 a 0,41 en Guthrie; el análisis de video tarda un 40 % más.
+
+## Mirar el video por defecto (2026-12-23)
+
+Cuerda y traste exactos entre las notas acertadas, contra la tablatura en pantalla de tres videos (medido en la Mac de Ulises con el modelo e3 y el detector de mástil aprendido; los videos no se suben):
+
+| Video | Solo audio | Con el video |
+|---|---|---|
+| «Gravity» (cover) | 42 % | **88 %** |
+| Guthrie Govan, «Larry Carlton Style» (cover) | 45 % | **81 %** |
+| «Cliffs of Dover» (Mr. Tabs) | 36 % | **41 %** |
+
+En «Cliffs of Dover» la cejuela queda fuera de cuadro desde los 45 s y el detector deja de dar evidencia; ahí la posición es la del audio. Por eso la casilla «Mirar el video» viene marcada cuando está el detector aprendido (`checks.vision.learnedNeck`). Sin él queda desmarcada: el detector OpenCV es el que falló con tomas reales y motivó apagarla en el PR 10. Sin evidencia visual la digitación es idéntica a la del audio (`test_sin_mano_ni_mastil_no_inventa_evidencia`) y, si el análisis del video se rompe, el proyecto conserva la versión de audio con un aviso (`test_api_fallo_de_vision_conserva_el_audio`).

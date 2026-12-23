@@ -76,9 +76,12 @@ def status() -> dict:
         msg = "Falta el modelo de mano (engine/models/hand_landmarker.task): ./iniciar.sh --vision lo descarga."
     from . import neck_learned
 
-    neck = "modelo aprendido" if neck_learned.available() else "OpenCV"
+    learned = neck_learned.available()
+    neck = "modelo aprendido" if learned else "OpenCV"
+    # ``learnedNeck``: la interfaz solo propone mirar el video si está el detector aprendido; el de
+    # OpenCV ubica mal el mástil en tomas reales y empeoraría la digitación.
     return {"ok": ok, "detector": f"MediaPipe Hand Landmarker + mástil {neck}", "message": msg,
-            "manualCalibration": True}
+            "learnedNeck": learned, "manualCalibration": True}
 
 
 # ------------------------------------------------------------------ cuadros
