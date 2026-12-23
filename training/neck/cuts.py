@@ -9,7 +9,8 @@ La geometría no sabe todo: ni qué tapa una mano ni dónde termina el diapasón
 antes con la red de la primera etapa y donde las dos no coinciden no se corrige nada (peso 0).
 
 Con esto solo, la red empieza a ver mástiles en cortinas, teclados y rejas: ``empty`` arma vistas de fotos
-sin ninguna guitarra (``sin_guitarra.txt``) para que aprenda la diferencia."""
+sin ninguna guitarra (``sin_guitarra.txt``) para que aprenda la diferencia, y ``again`` repite las vistas en
+las que se equivocó (``mistakes.py``)."""
 import cv2
 import numpy as np
 
@@ -83,7 +84,8 @@ def camera(w, h, g, kind, neck=None):
         c, side = (q.min(0) + q.max(0)) / 2 + g.uniform(-0.18, 0.18, 2) * length, length * g.uniform(1, 1.9)
         box = np.r_[c - side / 2, c + side / 2]
     elif kind == "none":                                  # un pedazo cualquiera, casi siempre sin mástil
-        size = np.array([1, 1 / shape]) * (g.uniform(0.2, 0.6) if neck else g.uniform(0.3, 1)) * w
+        part = g.uniform(0.2, 0.6) if neck else g.uniform(0.3, 1) if g.random() < 0.5 else g.uniform(0.1, 0.35)
+        size = np.array([1, 1 / shape]) * part * w        # la segunda mirada del motor también amplía mucho
         c = g.uniform(low, high)
         box = np.r_[c - size / 2, c + size / 2]
     else:                                                 # el borde del cuadro corta el mástil
@@ -129,6 +131,7 @@ def label(m, necks, seen, inside, hands=()):
     primera etapa llevada a la vista; ``hands``: contornos de las manos, en px de la foto.
     Devuelve (3×512×512 de 0 y 1, pesos de 0 y 1)."""
     y, w = np.zeros((3, SIZE, SIZE), bool), np.ones((3, SIZE, SIZE), bool)
+    between = np.zeros((SIZE, SIZE), bool)              # sobre el diapasón y lejos de cualquier traste
     zones = [(H := m @ n[0], _filled(outline(H, -0.02, nm.fret_x(min(24, (n[2] if n[1] else 22) + 1.5)), EDGE * 1.25))) for n in necks]
     known = np.any([z for _, z in zones], 0)
     near = cv2.dilate((seen > 0.25).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
@@ -148,14 +151,17 @@ def label(m, necks, seen, inside, hands=()):
         w[NUT][rim & (seen[..., NUT] > 0.25)] = False
         width = np.linalg.norm(np.diff(fret_line(H, nm.fret_x(5)), axis=0))
         thick = 3.6 + 0.053 * width                     # como los dibuja la primera etapa
+        lines = np.zeros((SIZE, SIZE), np.uint8)
         for k in range(1, last + 1):
             gap = np.linalg.norm(np.diff(nm.apply(H, [[nm.fret_x(k), 0], [nm.fret_x(k + 1), 0]]), axis=0))
             line = _line(H, nm.fret_x(k), max(2, round(min(thick, 0.42 * gap))))
+            lines |= line
             if k < first:
                 w[FRETS][line] = False
             else:
                 y[FRETS] |= line & zone
                 w[FRETS][line & ~wood] = False
+        between |= area & (cv2.dilate(lines, np.ones((2 * round(thick) + 1,) * 2, np.uint8)) == 0)
         at, size = nm.apply(H, [[0, 0], [0.01, 0]]), max(3, round(1.35 * thick))
         behind = -0.35 * size * 0.01 / max(np.linalg.norm(at[1] - at[0]), 1e-6)      # la cejuela está del lado del clavijero
         strip = _line(H, behind, size if nut else 3 * size, EDGE * 0.97)
@@ -170,7 +176,9 @@ def label(m, necks, seen, inside, hands=()):
         if np.abs(q).max() < 6000:
             cover = np.zeros((SIZE, SIZE), np.uint8)
             cv2.fillConvexPoly(cover, cv2.convexHull(np.round(q).astype(np.int32)), 1)
-            w[:, cv2.dilate(cover, np.ones((9, 9), np.uint8)) > 0] = False
+            cover = cv2.dilate(cover, np.ones((9, 9), np.uint8)) > 0
+            w[:, cover] = False                         # no se sabe qué deja ver la mano…
+            w[FRETS][cover & between & (seen[..., FRETS] < 0.25)] = True       # …pero sí dónde no hay un traste: ni un dedo ni un anillo lo son
     w[:, ~inside], y[:, ~inside] = True, False
     return y, w
 
@@ -284,8 +292,20 @@ def empty(bgr, g):
     return _as_video(_look(bgr, m, g), np.zeros((3, SIZE, SIZE), bool), np.ones((3, SIZE, SIZE), bool), g)
 
 
-def _as_video(img, y, weight, g):
-    img = video_like(img, g)
+def again(bgr, box, g):
+    """Una vista en la que la red marcó un mástil que no existe, apenas movida. ``box``: x0, y0, x1, y1 de 0 a 1."""
+    h, w = bgr.shape[:2]
+    low, high = np.array(box).reshape(2, 2) * [w, h]
+    size = (high - low) * np.exp(g.uniform(-0.25, 0.25)) * [np.exp(g.normal(0, 0.06)), 1]
+    c = (low + high) / 2 + g.normal(0, 0.07, 2) * (high - low)
+    a = np.deg2rad(g.normal(0, 5)) if g.random() < 0.6 else 0.0
+    turn = np.array([[np.cos(a), -np.sin(a), SIZE / 2], [np.sin(a), np.cos(a), SIZE / 2], [0, 0, 1]])
+    m = turn @ np.diag([*SIZE / size, 1]) @ np.array([[1, 0, -c[0]], [0, 1, -c[1]], [0, 0, 1.0]])
+    return _as_video(_look(bgr, m, g), np.zeros((3, SIZE, SIZE), bool), np.ones((3, SIZE, SIZE), bool), g, g.random() < 0.25)
+
+
+def _as_video(img, y, weight, g, worse=True):
+    img = video_like(img, g) if worse else img
     if g.random() < 0.12:
         img, weight = tablature(img, weight, g)
     return img[:, :, ::-1], y, weight

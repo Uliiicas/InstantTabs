@@ -12,7 +12,11 @@ Detector de diapasón, trastes y cejuela (U-Net con codificador ResNet-18).
 El codificador parte de los pesos ImageNet de torchvision (BSD-3-Clause,
 https://github.com/pytorch/vision). Entrenado con el dataset «guitar» v3 de
 b101 en Roboflow Universe (https://universe.roboflow.com/b101/guitar-g65u6),
-licencia CC BY 4.0. El repositorio no incluye esas imágenes, solo los pesos.
+licencia CC BY 4.0. Una segunda etapa la afina con fotos de Open Images V7
+(https://storage.googleapis.com/openimages/web/index.html): fotos de sus autores en
+Flickr, licencia CC BY 2.0; anotaciones de Google LLC, licencia CC BY 4.0. El
+repositorio no incluye esas imágenes, solo las listas (training/hand/fotos.txt,
+training/neck/mas_fotos.txt y training/neck/sin_guitarra.txt) y los pesos.
 
 instanttabs_position.onnx, instanttabs_position.npz
 Modelo de posición (cuerda y traste) entrenado desde cero para InstantTabs con

@@ -3,8 +3,12 @@
 
     PYTHONPATH=../../engine:../hand python tune.py <primera.onnx> <datos> <salida.pt> [--epochs 8]
 
+Con ``--after vuelta1.pt --mistakes errores.json`` sigue desde esos pesos e insiste con las vistas en las que
+inventaba un mástil (``mistakes.py``).
+
 Baja a ``<datos>/photos`` las fotos que falten (unos 2,3 GB; sirve la carpeta de ``training/hand/labels.py``)."""
 import argparse
+import json
 import math
 import os
 import pickle
@@ -21,13 +25,14 @@ import cuts
 from instanttabs import neck_learned as nl
 from instanttabs import neck_model as nm
 from labels import photo, rows            # training/hand
+from mistakes import listed
 from model import from_onnx
 from train import POS_W
 
 cv2.setNumThreads(1)
 HERE = Path(__file__).resolve().parent
 GUITARS = HERE.parent / "hand" / "fotos.txt", HERE / "mas_fotos.txt"
-EMPTY, NO_GUITAR = 0.15, HERE / "sin_guitarra.txt"   # parte de las vistas que sale de fotos sin guitarra
+EMPTY = 0.15, 0.3                          # parte de las vistas que sale de fotos sin guitarra, sin y con ``--mistakes``
 
 
 def device():
@@ -75,13 +80,22 @@ def held_out(row) -> bool:
     return row["split"] != "train" or int(row["id"][:4], 16) % 10 == 0
 
 
-def no_guitar(path: Path, folder: Path, limit: int | None) -> tuple[list, list]:
-    """Fotos sin guitarra ya bajadas: (todas, las que confundían a la red, marcadas con ``*`` en la lista)."""
-    marks = [line.split() for line in path.read_text().splitlines() if line and line[0] != "#"][:limit]
+def no_guitar(folder: Path, limit: int | None, wrong: Path | None):
+    """Vistas de fotos sin guitarra: función que da una al azar, o ``None`` si no hay fotos. Seis de cada diez salen
+    de las que confundían a la red: las del archivo de ``mistakes.py`` o, sin él, las fotos marcadas con ``*``."""
+    marks = listed()[:limit]
     with ThreadPoolExecutor(8) as pool:
-        there = list(pool.map(lambda m: photo({"id": m[0], "split": "train"}, folder) is not None, marks))
+        there = list(pool.map(lambda row: photo(row, folder) is not None, marks))
     marks = [m for m, ok in zip(marks, there) if ok]
-    return [m[0] for m in marks], [m[0] for m in marks if m[1:] == ["*"]]
+    names, boxes = [m["id"] for m in marks], json.loads(wrong.read_text()) if wrong else {}
+    tricky = [(n, box) for n in names for box in boxes.get(n, [])] or [(m["id"], None) for m in marks if m["tricky"]]
+    print(f"{len(names)} fotos sin guitarra, {len(tricky)} {'vistas' if boxes else 'fotos'} que confunden", flush=True)
+
+    def pick(g):
+        name, box = tricky[int(g.integers(len(tricky)))] if tricky and g.random() < 0.6 else (names[int(g.integers(len(names)))], None)
+        bgr = cv2.imread(str(folder / "photos" / f"{name}.jpg"))
+        return cuts.again(bgr, box, g) if box else cuts.empty(bgr, g)
+    return pick if names else None
 
 
 def view(item, folder, g):
@@ -89,13 +103,18 @@ def view(item, folder, g):
     return cuts.sample(bgr, item["necks"], cv2.imdecode(item["seen"], 1), hands(item, folder), g)
 
 
-def loss_fn(logits, y, w):
-    """Como la de ``train.py``, pero solo donde la etiqueta es segura."""
+def loss_fn(logits, y, w, empty):
+    """Como la de ``train.py``, pero solo donde la etiqueta es segura. ``empty``: qué vistas son de fotos sin guitarra.
+    Un mástil inventado chico casi no pesa en el promedio del cuadro: donde no tiene que haber nada se castiga
+    además el tamaño de la marca."""
     bce = torch.nn.functional.binary_cross_entropy_with_logits(logits, y, pos_weight=POS_W.to(y.device), reduction="none")
     p, y = torch.sigmoid(logits) * w, y * w
     dice = 1 - (2 * (p * y).sum((2, 3)) + 1) / (p.sum((2, 3)) + y.sum((2, 3)) + 1)
     there = (y.sum((2, 3)) > 20).float()
-    return (bce * w).sum() / w.sum().clamp(min=1) + (dice * there).sum() / there.sum().clamp(min=1)
+    size = (p ** 2).sum((2, 3))
+    blank = torch.stack([empty, empty, (1 - there[:, 2]) * (w[:, 2].mean((1, 2)) > 0.3)], 1)
+    return ((bce * w).sum() / w.sum().clamp(min=1) + (dice * there).sum() / there.sum().clamp(min=1)
+            + 0.5 * (size / (size + 150) * blank).sum() / blank.sum().clamp(min=1))
 
 
 @torch.no_grad()
@@ -120,6 +139,8 @@ def main():
     ap.add_argument("--epochs", type=int, default=8)
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--lr", type=float, default=2e-4)
+    ap.add_argument("--after", type=Path, help="seguir desde estos pesos (.pt) y no desde la primera etapa")
+    ap.add_argument("--mistakes", type=Path, help="vistas en las que inventa un mástil, de mistakes.py")
     ap.add_argument("--limit", type=int, help="solo las primeras fotos, para probar")
     a = ap.parse_args()
     dev = device()
@@ -135,12 +156,14 @@ def main():
             items.append(item)
         if i % 200 == 0 or i == len(groups):
             print(f"{i}/{len(groups)} fotos miradas, {len(items)} sirven", flush=True)
-    nothing, tricky = no_guitar(NO_GUITAR, a.data, a.limit)
-    print(f"{len(nothing)} fotos sin guitarra", flush=True)
+    nothing, share = no_guitar(a.data, a.limit, a.mistakes), EMPTY[bool(a.mistakes)]
     test = [x for x in items if held_out(x["row"])]
     train = [x for x in items if not held_out(x["row"])]
 
     net, mean = from_onnx(a.start).to(dev).train(), from_onnx(a.start).to(dev).eval()
+    if a.after:
+        for part in (net, mean):
+            part.load_state_dict(torch.load(a.after, map_location=dev))
     opt = torch.optim.AdamW(net.parameters(), a.lr, weight_decay=1e-4)
     steps = len(train) // a.batch
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda i: min(1, (i + 1) / 200) * (
@@ -152,28 +175,25 @@ def main():
             part.load_state_dict(state)
         first, done = z["epoch"] + 1, z["done"]
     else:
-        print("primera etapa, IoU", evaluate(mean, test, a.data, dev), flush=True)
+        print("antes de empezar, IoU", evaluate(mean, test, a.data, dev), flush=True)
     for epoch in range(first, a.epochs):
         order = np.random.default_rng((5, epoch)).permutation(len(train))
 
         def batch(k):
             g, made = np.random.default_rng((5, epoch, k)), []
             for i in [*order[k * a.batch:(k + 1) * a.batch], *g.integers(0, len(train), 99)]:
-                if nothing and g.random() < EMPTY:
-                    of = tricky if tricky and g.random() < 0.6 else nothing
-                    v = cuts.empty(cv2.imread(str(a.data / "photos" / f"{of[int(g.integers(len(of)))]}.jpg")), g)
-                else:
-                    v = view(train[i], a.data, g)
-                made += [v] if v else []
+                empty = nothing is not None and g.random() < share
+                v = nothing(g) if empty else view(train[i], a.data, g)
+                made += [(*v, np.float32(empty))] if v else []
                 if len(made) == a.batch:
                     break
-            return [torch.from_numpy(np.stack([np.ascontiguousarray(m[c]) for m in made])) for c in range(3)]
+            return [torch.from_numpy(np.stack([np.ascontiguousarray(m[c]) for m in made])) for c in range(4)]
 
         losses = []
         with ThreadPoolExecutor(2) as pool:
             for k in range(0, steps, 8):
-                for x, y, w in pool.map(batch, range(k, min(k + 8, steps))):
-                    loss = loss_fn(net(x.to(dev).permute(0, 3, 1, 2) / 255.0), y.to(dev).float(), w.to(dev).float())
+                for x, y, w, empty in pool.map(batch, range(k, min(k + 8, steps))):
+                    loss = loss_fn(net(x.to(dev).permute(0, 3, 1, 2) / 255.0), y.to(dev).float(), w.to(dev).float(), empty.to(dev).flatten())
                     opt.zero_grad()
                     loss.backward()
                     torch.nn.utils.clip_grad_norm_(net.parameters(), 1)
