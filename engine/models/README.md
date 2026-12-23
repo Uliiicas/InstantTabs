@@ -8,6 +8,13 @@ Datos de entrenamiento: Guitar-TECHS, H. E. Pedroza, W. Abreu, R. M. Corey e I. 
 
 Para volver a Basic Pitch original, borra o renombra estos dos archivos. Para usar otro modelo, indica su ruta con `INSTANTTABS_NOTES_MODEL`.
 
+## Modelo compañero de notas (opcional)
+
+Si existe `instanttabs_notes_companion.onnx` (o la variable `INSTANTTABS_NOTES_COMPANION`), el motor
+corre los dos modelos y se queda con la activación más alta de cada nota; su salida también permite
+apartar la guitarra de acompañamiento (parámetro `ignoreAccompaniment`). Si trae un `.json` al lado,
+sus umbrales son los de la combinación. Hoy no viene en el repositorio (xl1 está solo en la Mac de Ulises).
+
 ## Modelo de mano (modo audiovisual)
 
 `hand_landmarker.task` (7,8 MB, sha256 `fbc2a300…cde1`) es el Hand Landmarker de MediaPipe (Google, Apache-2.0). No está en el repositorio: `./iniciar.sh` lo descarga de `storage.googleapis.com/mediapipe-models/…/float16/1/` y comprueba su huella. Otra ruta: `INSTANTTABS_HAND_MODEL`. Sin él, la app funciona solo con audio y la calibración manual del mástil sigue disponible.
