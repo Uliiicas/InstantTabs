@@ -7,7 +7,7 @@ semitonos, y cuántos bends inventa en tomas sin bends (vibrato y escalas).
 Uso (con los .zip de zenodo 14963133 extraídos en una carpeta):
     python -m itrain.bends_eval /ruta/extraida
 Hace falta P1_techniques y P2_techniques (Bendings, Vibrato) y P2_scales (A, C, E, Gb).
-Las salidas del modelo se guardan en .pkl junto a los audios.
+Las salidas del modelo se guardan en .pkl (y el contorno en _contour.npy) junto a los audios.
 """
 import sys, json, pickle
 from pathlib import Path
@@ -39,8 +39,10 @@ def ref_bends(mid):
     return evs
 
 def engine_events(wav, cache):
-    if cache.exists():
-        return pickle.load(open(cache, "rb"))
+    cpath = Path(str(cache).replace(".pkl", "_contour.npy"))
+    if cache.exists() and cpath.exists():
+        raw, onsets = pickle.load(open(cache, "rb"))
+        return raw, onsets, np.load(cpath)
     import librosa
     audio, _ = librosa.load(str(wav), sr=SR, mono=True)
     out = transcribe.infer(audio)
@@ -50,25 +52,26 @@ def engine_events(wav, cache):
     raw, _ = repeats.split_repeats(raw, audio, SR)
     raw, _ = harmonics.split_harmonics(raw)
     pickle.dump((raw, out["onset"]), open(cache, "wb"))
-    return raw, out["onset"]
+    np.save(cpath, out["contour"].astype(np.float16))
+    return raw, out["onset"], out["contour"]
 
 SETS = [(f"{p}_techniques/midi/midi_Bendings.mid", f"{p}_techniques/audio/{src}/{src}_Bendings.wav", f"{p}_{src}.pkl")
         for p in ["P1", "P2"] for src in ["micamp", "directinput"]]
 CTRL = [(f"{p}_techniques/midi/midi_Vibrato.mid", f"{p}_techniques/audio/micamp/micamp_Vibrato.wav", f"{p}_vib.pkl") for p in ["P1", "P2"]] + \
        [(f"P2_scales/midi/midi_{k}.mid", f"P2_scales/audio/micamp/micamp_{k}.wav", f"P2_sc_{k}.pkl") for k in ["A", "C", "E", "Gb"]]
 
-def techs(raw, onsets, det):
+def techs(raw, onsets, contour, det):
     def strength(t, midi):
         f = transcribe.time_to_frame(t, onsets.shape[0]); pi = midi - 21
         return float(np.max(onsets[max(0, f - 2): f + 3, pi])) if 0 <= pi < onsets.shape[1] and f < onsets.shape[0] else 0.0
-    return det(analysis.build_events(raw, 0.0), strength)
+    return det(analysis.build_events(raw, 0.0), strength, analysis.contour_track(np.asarray(contour, np.float32)))
 
 def run(det, verbose=False):
     tot = {"ref": 0, "hit": 0, "cents_ok": 0, "false": 0, "eng": 0, "ctrl_false": 0, "ctrl_notes": 0, "kinds": {}}
     for mid, wav, pk in SETS + CTRL:
         R = ref_bends(B / mid) if (B / mid).exists() else []
-        raw, onsets = engine_events(B / wav, B / pk)
-        ev = techs(raw, onsets, det)
+        raw, onsets, contour = engine_events(B / wav, B / pk)
+        ev = techs(raw, onsets, contour, det)
         bends = [e for e in ev if any(t["type"] in ("bend", "release") for t in e["techniques"])]
         if (mid, wav, pk) in CTRL:
             # en los controles solo cuentan como falsos los bends lejos de un bend anotado
