@@ -243,7 +243,7 @@ En los dos casos el mástil es el numerado con todo el video, así que la difere
 
 **Qué se probó y no cambia nada**, medido con unas 3.000 notas de esos videos, según cuánto mejor explica la mano la altura que suena que las alturas vecinas:
 
-- 30 cuadros por segundo contra 15: igual (diferencia 0,000 ± 0,007), también en las 126 notas separadas por menos de 0,20 s. Casi no hay solos rápidos en ese material: falta medirlo con los videos de Ulises.
+- 30 cuadros por segundo contra 15: igual (diferencia 0,000 ± 0,007), también en las 126 notas separadas por menos de 0,20 s. Casi no hay solos rápidos en ese material; con los tres videos de examen, que sí los tienen, tampoco cambia (cifras más abajo).
 - Combinar la red con MediaPipe, y calibrar en cada video cuánto se corre la yema.
 
 **La resolución sí importa en las frases rápidas**: con la imagen a la mitad se pierde poco en general (1,5 %), pero en las 30 notas separadas por menos de 0,15 s se pierde un 17 %, y a un tercio del tamaño, un 31 %. Por eso la segunda pasada lee el video a tamaño completo si el mástil se ve chico.
@@ -288,7 +288,18 @@ En las 178 notas leídas a ojo de esos videos, con las reglas para el sonido, la
 
 - La mano se ve en todas las notas comparadas. En Mr. Tabs la cejuela queda fuera de cuadro desde los 45 s: antes de eso acierta el 95,5 %, y después, el 89,5 %. Quedan con número 3.694 de los 3.740 cuadros, en 7 tomas, ninguna dudosa.
 - Los errores que quedan son casi siempre la misma nota una cuerda al lado, 4 o 5 trastes corrida. En Mr. Tabs son 79: en 52 es la lectura de las yemas la que prefiere la otra cuerda, y en 27 las yemas aciertan pero pesa más el sonido o la secuencia.
+- Mirados a ojo 8 de esos 52: en 4 el dedo está donde dice la app (dos son el mismo pasaje repetido), en 1 donde dice la tablatura y en 3 no se distingue. Parte de esos errores parece ser de la tablatura del video, pero con tan pocos no se corrige ninguna cifra.
 - El análisis del video tarda 324, 114 y 258 s en una MacBook Air M4, a 15 cuadros por segundo.
+- Leer 30 cuadros por segundo en lugar de 15 no mejora la lectura, así que quedan 15. Con las mismas notas:
+
+| Cuerda y traste exactos | 15 por segundo | 30 por segundo |
+|---|---|---|
+| «Gravity» | 98,6 % | 98,6 % |
+| Guthrie Govan | 95,1 % | 95,5 % |
+| «Cliffs of Dover» (Mr. Tabs) | 90,6 % | 90,7 % |
+| Notas a menos de 0,15 s de la vecina: «Gravity» (44) | 100 % | 100 % |
+| Ídem, Guthrie Govan (231) | 96,1 % | 96,1 % |
+| Ídem, Mr. Tabs (581) | 89,2 % | 89,0 % |
 
 ## Mirar el video por defecto (2026-12-23)
 
