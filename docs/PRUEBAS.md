@@ -327,11 +327,14 @@ Medido en la Mac de Ulises contra la tablatura en pantalla, con la misma guitarr
 
 Con la red de la mano y la numeración de trastes (PR 28 y PR 32), que ven la mano en todas las notas comparadas:
 
-| Video | Reglas + mano nueva | Modelo + mano nueva |
-|---|---|---|
-| «Gravity» | 97,9 % | **98,6 %** |
-| Guthrie Govan | 94,3 % | **95,1 %** |
-| «Cliffs of Dover» (Mr. Tabs) | **92,0 %** | 90,6 % |
+| Video | Notas | Reglas + mano nueva | Modelo + mano nueva, pesos de antes | Modelo + mano nueva, pesos de ahora |
+|---|---|---|---|---|
+| «Gravity» | 289 | 97,9 % | 98,6 % | 97,9 % |
+| Guthrie Govan | 265 | 94,3 % | 95,1 % | 94,7 % |
+| «Cliffs of Dover» (Mr. Tabs) | 841 | 92,0 % | 90,6 % | **92,0 %** |
+| Errores en total | 1.395 | 88 | 96 | **87** |
+
+Los pesos de ahora (abajo) mejoran Mr. Tabs y bajan un poco los otros dos (2 notas en Gravity y 1 en Guthrie). Con la mano a la vista en todas las notas, el modelo queda igual que las reglas; lo que aporta está en las notas donde la mano no se ve y cuando no hay video.
 
 ### Cuánto pesa cada cosa cuando se ve la mano
 
@@ -350,4 +353,4 @@ En Mr. Tabs, unas 27 notas tenían bien la yema y la app igual eligió otra cuer
 | Amplificador, 1,5 veces el error | 95,0 % | 95,9 % | **96,1 %** |
 | Separada, 1,5 veces el error | 96,3 % | 97,5 % | **97,5 %** |
 
-La diferencia de 2 notas en los videos caseros está dentro del ruido; lo que decide es que ninguna fuente empeora. Las notas sin mano a la vista se digitan como antes. Falta repetir los tres videos de examen con estos pesos.
+La diferencia de 2 notas en los videos caseros está dentro del ruido; lo que decide es que ninguna fuente empeora. Las notas sin mano a la vista se digitan como antes. Los tres videos de examen se midieron una sola vez con estos pesos, después de elegirlos.
