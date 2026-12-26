@@ -281,7 +281,7 @@ Se compara `position.py` con las reglas de `fingering.py` sobre las mismas notas
 Cómo leerlo:
 
 - Ninguno de esos intérpretes entrenó el modelo. La guitarra de GuitarSet 05 es la misma que la de los intérpretes 00–03, así que esas filas son optimistas; las que muestran cómo le va con otra guitarra son EGSet12 y Guitar-TECHS P3.
-- EGSet12 y Guitar-TECHS P3 se miraron durante el desarrollo (el peso de la secuencia se eligió viéndolos), así que no son un examen ciego. Ese es el de los tres videos con tablatura, que no se usaron para ajustar nada y todavía están por medirse.
+- EGSet12 y Guitar-TECHS P3 se miraron durante el desarrollo (el peso de la secuencia se eligió viéndolos), así que no son un examen ciego. Ese es el de los tres videos con tablatura, que no se usaron para ajustar nada (ver más abajo).
 - El amplificador y la banda son simulados (`training/itrain/electric.py`).
 - El audio sintético del motor (`fixtures.py`) usaba la misma rigidez en todas las cuerdas, algo que no pasa en una guitarra real, y con el modelo el riff bajaba a 75 %. Ahora cada cuerda tiene la suya y da 100 %. Como esas rigideces son las típicas que supone el modelo, sirve para probar que todo está conectado, no para medir precisión.
 - El video sintético tampoco era ya un caso imposible para el audio. Las pruebas de fusión parten de una versión digitada con las reglas para seguir midiendo lo que aporta el video.
@@ -310,3 +310,47 @@ En eléctrica (EGSet12 y Guitar-TECHS P3, audio real y mano *simulada* que se ve
 | | separado | 70 % | 82 % | **79 %** | 78 % |
 
 Se eligió 0,6. En los videos caseros quedan casi igualados el modelo con mano (168) y las reglas con mano (169): ahí la ganancia es solo donde la mano no se ve.
+
+### Los tres videos de examen (2026-12-23)
+
+Medido en la Mac de Ulises contra la tablatura en pantalla, con la misma guitarra separada y las mismas notas detectadas. Los videos no se usaron para ajustar nada y no se suben.
+
+| Video | Notas | Solo audio: reglas | Solo audio: modelo | Con video: reglas | Con video: modelo |
+|---|---|---|---|---|---|
+| «Gravity» (cover) | 289 | 42 % | **96 %** | 88 % | **99 %** |
+| Guthrie Govan, «Larry Carlton Style» (cover) | 268 | 43 % | **81 %** | 81 % | **92 %** |
+| «Cliffs of Dover» (Mr. Tabs) | 840 | 37 % | **61 %** | 42 % | **64 %** |
+
+- Con video, medido sobre el PR 26: todavía sin la numeración de trastes ni la red de la mano del PR 28.
+- En Mr. Tabs, las notas con la mano a la vista dan 84 %; las demás, 59 %. Los errores que quedan son casi siempre la misma nota una cuerda al lado, unos cinco trastes más abajo.
+- Con lo escuchado a peso completo en vez de 0,6 daba 98, 92 y 64 %: casi igual. El valor no se eligió con estos videos.
+
+Con la red de la mano y la numeración de trastes (PR 28 y PR 32), que ven la mano en todas las notas comparadas:
+
+| Video | Notas | Reglas + mano nueva | Modelo + mano nueva, pesos de antes | Modelo + mano nueva, pesos de ahora |
+|---|---|---|---|---|
+| «Gravity» | 289 | 97,9 % | 98,6 % | 97,9 % |
+| Guthrie Govan | 265 | 94,3 % | 95,1 % | 94,7 % |
+| «Cliffs of Dover» (Mr. Tabs) | 841 | 92,0 % | 90,6 % | **92,0 %** |
+| Errores en total | 1.395 | 88 | 96 | **87** |
+
+Los pesos de ahora (abajo) mejoran Mr. Tabs y bajan un poco los otros dos (2 notas en Gravity y 1 en Guthrie). Con la mano a la vista en todas las notas, el modelo queda igual que las reglas; lo que aporta está en las notas donde la mano no se ve y cuando no hay video.
+
+### Cuánto pesa cada cosa cuando se ve la mano
+
+En Mr. Tabs, unas 27 notas tenían bien la yema y la app igual eligió otra cuerda. Los pesos se volvieron a elegir sin esos tres videos, con dos fuentes:
+
+- *177 notas reales* de los 28 videos caseros, con la red nueva de la mano. Reglas con mano: 164.
+- *Audio eléctrico real con mano simulada* (EGSet12 y Guitar-TECHS P3): cuatro yemas con el error medido de la red (y con 1,5 veces ese error), siempre a la vista.
+
+| Peso de la secuencia / de lo escuchado | 0,6 / 0,6 (antes) | 0,3 / 0,6 | **0,3 / 0,4** |
+|---|---|---|---|
+| Videos caseros, aciertos de 177 | 164 | 164 | **166** |
+| Eléctrica limpia, mano simulada | 94,7 % | 97,4 % | **97,7 %** |
+| Eléctrica con amplificador simulado | 95,8 % | 97,0 % | **96,8 %** |
+| Eléctrica separada de una banda simulada | 97,2 % | 98,2 % | **98,3 %** |
+| Limpia, 1,5 veces el error | 94,4 % | 96,7 % | **97,0 %** |
+| Amplificador, 1,5 veces el error | 95,0 % | 95,9 % | **96,1 %** |
+| Separada, 1,5 veces el error | 96,3 % | 97,5 % | **97,5 %** |
+
+La diferencia de 2 notas en los videos caseros está dentro del ruido; lo que decide es que ninguna fuente empeora. Las notas sin mano a la vista se digitan como antes. Los tres videos de examen se midieron una sola vez con estos pesos, después de elegirlos.

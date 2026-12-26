@@ -241,15 +241,18 @@ class Chain:
     """Potenciales de la cadena para una secuencia ya ordenada."""
 
     def __init__(self, w: dict, midi: np.ndarray, bucket: np.ndarray, over: np.ndarray, open_midi: np.ndarray, frets: int,
-                 scale: float = 1.0):
+                 scale: float | np.ndarray = 1.0):
+        # ``scale``: peso de lo aprendido, uno para todo o uno por nota. Entre dos notas vale el mayor.
+        scale = np.broadcast_to(np.asarray(scale, float), len(midi))
+        between = np.maximum(scale[1:], scale[:-1])[:, None, None]
         fret = midi[:, None] - open_midi[None]
         self.valid = (fret >= 0) & (fret <= min(24, frets))
         fc = np.clip(fret, 0, 24)
         rel = fc[..., None] - np.arange(1, N_HAND + 1)
         off = np.where((rel < -2) | (rel > 6), -30., w["off"][np.clip(rel + 2, 0, 8)])
         e = np.where((fc == 0)[..., None], w["openh"][None, None], off) + w["fret"][fc][..., None] + w["string"][None, :, None]
-        self.emission = np.where(self.valid[..., None], scale * e, NEVER)
-        self.hand0 = scale * w["hand0"]
+        self.emission = np.where(self.valid[..., None], scale[:, None, None] * e, NEVER)
+        self.hand0 = scale[0] * w["hand0"]
         ds = np.arange(6)[None] - np.arange(6)[:, None] + 5
         dh = np.arange(N_HAND)[None] - np.arange(N_HAND)[:, None] + N_HAND - 1
         b = bucket[1:]
@@ -258,11 +261,11 @@ class Chain:
         st = w["A"][b][:, ds] + w["M"][b, :, dm][:, ds]
         st = st + w["O"][b[:, None, None], op[:-1, :, None], op[1:, None, :]]
         st = st + (w["OV"][b] * over[1:])[:, None, None] * np.eye(6)[None]
-        st = scale * st
+        st = between * st
         same = (b == 0)[:, None, None]
         # Acorde: la nota más aguda va en una cuerda más aguda, y la mano no se mueve.
         self.strings = np.where(same & (ds >= 5)[None], NEVER, st)
-        self.hands = np.where(same, np.where(np.eye(N_HAND, dtype=bool), 0., NEVER)[None], scale * w["Hd"][b][:, dh])
+        self.hands = np.where(same, np.where(np.eye(N_HAND, dtype=bool), 0., NEVER)[None], between * w["Hd"][b][:, dh])
 
     def posterior(self, extra: np.ndarray) -> tuple[float, np.ndarray]:
         """(ln Z, probabilidad (N, 6, N_HAND) de cada cuerda y mano) sumando ``extra`` (N, 6) en log."""
@@ -335,6 +338,8 @@ def _tension(open_midi: np.ndarray, capo: int) -> np.ndarray:
 
 # La secuencia pesa menos que en el entrenamiento: aprendió de pocos guitarristas y el sonido generaliza mejor.
 SEQ_SCALE = 0.6
+# Donde se ve la mano pesa todavía menos: la secuencia adivina dónde está la mano, y el video ya lo muestra.
+SEQ_SCALE_SEEN = 0.3
 
 
 def string_scores(audio: np.ndarray, notes: list[dict], inst, offset: float = 0.0, cancel=None) -> dict | None:
@@ -406,7 +411,7 @@ NO_OPEN = {"bend", "vibrato", "slide_up", "slide_down", "hammer"}  # imposibles 
 LEGATO_BONUS = 4.0
 # Con la mano a la vista, cuánto se cree lo escuchado: el resto se reparte entre las cuerdas posibles,
 # para que un sonido que se equivoca con seguridad (guitarra o micrófono desconocidos) no tape a la mano.
-HEARD_TRUST = 0.6
+HEARD_TRUST = 0.4
 
 
 def _doubt(log: np.ndarray, valid: np.ndarray, trust: float) -> np.ndarray:
@@ -460,13 +465,14 @@ def assign(notes: list[dict], inst, extra=None, seen=None, cancel=None) -> None:
                                       np.unique(ids, return_inverse=True)[1])
     seq = [keep[i] for i in order]
     midi = midi[order]
-    chain = Chain(w, midi, bucket, over, open_midi, inst.frets - inst.capo, SEQ_SCALE)
+    watched = np.array([bool(seen and seen(n)) for n in seq])
+    chain = Chain(w, midi, bucket, over, open_midi, inst.frets - inst.capo, np.where(watched, SEQ_SCALE_SEEN, SEQ_SCALE))
     add = np.zeros((len(seq), 6))
     for i, n in enumerate(seq):
         heard = n.get("stringScores")
         if heard and heard["midi"] == n["midi"]:  # si el usuario cambió la altura, lo medido ya no vale
             add[i] = [0 if v is None else v for v in heard["log"]]
-            if seen and seen(n) and chain.valid[i].any():
+            if watched[i] and chain.valid[i].any():
                 add[i] = _doubt(add[i], chain.valid[i], HEARD_TRUST)
         kinds = {x["type"] for x in n.get("techniques", [])}
         for s in range(6):

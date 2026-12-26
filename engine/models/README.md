@@ -30,6 +30,7 @@ de la combinación. Hoy no viene en el repositorio (xl1 está solo en la Mac de 
 `instanttabs_position.onnx` (631 KB) y `instanttabs_position.npz` (52 KB) eligen en qué cuerda y traste se tocó cada nota (`engine/instanttabs/position.py`). Hacen falta los dos; si faltan, se usan las reglas de `fingering.py`. Otra ruta: `INSTANTTABS_POSITION_MODEL=/ruta/instanttabs_position.npz` (el `.onnx` va al lado); `none` lo apaga.
 
 Entrenado desde cero con `training/itrain/position.py`: 2.400 tomas simuladas propias, GuitarSet (intérpretes 00–03) y Guitar-TECHS (P1 y P2), ambos CC BY 4.0 con los créditos de arriba. EGSet12 (CC BY 4.0) solo se usó para medir. No incluye audio.
+
 ## Modelo que numera los trastes (modo audiovisual)
 
 `fret_num.onnx` (2,4 MB) mira el mástil enderezado, con todos los huecos del mismo ancho, y dice qué traste es cada hueco y de qué lado está el cuerpo. Lo usa `engine/instanttabs/fret_number.py` para numerar los trastes aunque la cejuela esté fuera de cuadro. Es una red convolucional propia de 607 mil parámetros, entrenada desde cero con 5.111 mástiles de fotos de Open Images V7 (fotos con licencia CC BY 2.0 de sus autores en Flickr; anotaciones CC BY 4.0, Google). El número de cada traste en esas fotos salió de la cejuela, los puntos y varias rondas de revisión. Si falta el archivo, el mástil se numera solo cuando se ve la cejuela, como antes. Otra ruta: `INSTANTTABS_FRET_MODEL`.
