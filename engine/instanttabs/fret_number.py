@@ -42,6 +42,10 @@ SHIFTS = np.arange(-40, 41)
 MIN_CONF = 0.9
 HOPS = 3               # hasta qué cuadro clave se busca seguir una toma si los del medio están mal marcados
 MIN_RUN = 3            # cuadros clave que tiene que durar una toma
+BRIDGE = 2.0           # s que se puede cruzar solo con el movimiento medido para unir dos pedazos de una toma
+SLIP = 7               # huecos que se corren para comprobar que un arrastre largo no se resbaló
+LANDED = 0.6           # parte de los trastes que tiene que caer sobre uno marcado después de un arrastre
+BRIDGE_TOL = 0.2       # residuo (en huecos) al unirlos: después de un rato el arrastre es menos fino que entre dos cuadros
 MIN_DIRECTION = 3.0    # log-evidencia del lado del cuerpo que baja la confianza a la mitad (lo normal es ~11)
 MIN_POINTS = 3.0       # dientes bien puestos por cuadro (en promedio) para confiar en el peine
 NUT_WEIGHT, NUT_MIN = 3.0, 4   # peso de la cejuela en la evidencia; votos que hacen falta para el peso entero
@@ -217,19 +221,47 @@ def _marks(strip: np.ndarray, mask: np.ndarray, ok: np.ndarray | None = None) ->
     return (c - np.median(c[seen], 0) if seen.sum() > 3 else c), seen
 
 
+def shifted_abc(abc: np.ndarray, m: int) -> np.ndarray:
+    """El mismo peine con los dientes contados desde otro: el ``j`` nuevo es el ``j + m`` de antes."""
+    return np.array([abc[0] * fc.Q ** m, abc[1], abc[2] * fc.Q ** m])
+
+
 def _alike(x: np.ndarray, y: np.ndarray) -> float:
     return float((x * y).sum() / math.sqrt(float((x * x).sum() * (y * y).sum()) + 1e-6))
+
+
+def _view(kf: KeyFrame, image: tuple, abc: np.ndarray, first: int, n: int) -> tuple[np.ndarray, np.ndarray]:
+    rgb, x0, y0 = image
+    return _marks(*fc.normalized_strip(rgb, kf.strip.moved(1.0, -x0, -y0), abc, first, n))
 
 
 def _same_view(a: KeyFrame, ia: tuple, fa: Fit, b: KeyFrame, ib: tuple, fb: Fit) -> bool:
     """¿El mástil de los dos cuadros se parece con los dientes puestos como dice la unión?"""
     first, n = fa.lo + fa.offset - 2, fa.hi - fa.lo + 5
-    marks = []
-    for kf, (rgb, x0, y0), f in ((a, ia, fa), (b, ib, fb)):
-        marks.append(_marks(*fc.normalized_strip(rgb, kf.strip.moved(1.0, -x0, -y0), f.abc, first - f.offset, n)))
-    (ca, oa), (cb, ob) = marks
+    (ca, oa), (cb, ob) = (_view(kf, im, f.abc, first - f.offset, n) for kf, im, f in ((a, ia, fa), (b, ib, fb)))
     both = oa & ob
     return bool(both.sum() >= MIN_TEETH and _alike(ca[both], cb[both]) >= ALIKE)
+
+
+def same_place(a: KeyFrame, abc_a: np.ndarray, b: KeyFrame, abc_b: np.ndarray, lo: int, hi: int) -> bool:
+    """¿El hueco ``j`` de un cuadro es el mismo que el ``j`` del otro? Comprueba un arrastre largo: los trastes
+    ``lo`` a ``hi`` tienen que caer sobre los marcados en el otro cuadro, y si los puntos seguidos se resbalaron
+    trastes enteros, los mástiles se parecen más corridos que en su lugar."""
+    t = fc.t_of(abc_b, np.arange(lo, hi + 1))
+    if len(t) < MIN_TEETH or not len(b.peaks):
+        return False
+    away = np.abs(t[:, None] - b.peaks[None]).min(1) / np.maximum(np.abs(np.gradient(t)), 1.0)
+    if (away < BRIDGE_TOL).mean() < LANDED:
+        return False
+    n = hi - lo + 5
+    (ca, oa), (cb, ob) = _view(a, a.image(), abc_a, lo - 2, n), _view(b, b.image(), abc_b, lo - 2, n)
+    like = {}
+    for m in range(-SLIP, SLIP + 1):
+        i = np.arange(max(0, -m), min(n, n - m))
+        i = i[oa[i] & ob[i + m]]
+        if len(i) >= MIN_TEETH:
+            like[m] = _alike(ca[i], cb[i + m])
+    return like.get(0, 0.0) >= ALIKE and like[0] >= max(like.values())
 
 
 def _join(a: KeyFrame, f: Fit, b: KeyFrame, m: np.ndarray, body: int) -> Fit | None:
@@ -313,7 +345,49 @@ def link(frames: list) -> list[Run]:
                 run.points = sum(min(20, f.teeth) * (1.0 if f.own else 0.5) * max(0.0, 1 - f.error / LINK_TOL)
                                  for f in run.fits.values())
                 runs.append(run)
-    return sorted(runs, key=lambda r: min(r.fits))
+    return sorted(_bridge(frames, runs), key=lambda r: min(r.fits))
+
+
+def carried(frames: list, a: int, b: int) -> np.ndarray | None:
+    """Movimiento medido (3×3) del cuadro clave ``a`` al ``b``, o ``None`` si en el medio se perdió el
+    mástil (un corte de plano) o pasó demasiado tiempo."""
+    if abs(frames[b].t - frames[a].t) > BRIDGE:
+        return None
+    m = np.eye(3)
+    for k in range(min(a, b), max(a, b)):
+        if frames[k].motion is None:
+            return None
+        m = np.r_[frames[k].motion, [[0, 0, 1]]] @ m
+    return m if a <= b else np.linalg.inv(m)
+
+
+def _bridge(frames: list, runs: list[Run]) -> list[Run]:
+    """Une los pedazos de una misma toma que quedaron separados por cuadros con los trastes mal marcados.
+    Si el movimiento se midió sin cortes, los dientes de un pedazo caen sobre los del otro: comparten la
+    numeración, y uno demasiado corto para tener número propio la recibe del vecino."""
+    out: list[Run] = []
+    for run in sorted(runs, key=lambda r: min(r.fits)):
+        prev = next((r for r in reversed(out) if r.body == run.body and max(r.fits) < min(run.fits)), None)
+        votes: Counter = Counter()
+        for a in sorted(prev.fits)[-3:] if prev else ():
+            for b in sorted(run.fits)[:3]:
+                m, fa, fb = carried(frames, a, b), prev.fits[a], run.fits[b]
+                if m is None:
+                    continue
+                j = np.arange(fa.lo, fa.hi + 1)
+                o = _offset(fb.abc, _carry(frames[a], fa.abc, j, frames[b], m[:2]), j)
+                ok = (o and o[1] < BRIDGE_TOL and o[2] < 2 * BRIDGE_TOL
+                      and same_place(frames[a], fa.abc, frames[b], shifted_abc(fb.abc, o[0]), fa.lo, fa.hi))
+                votes[fa.offset - o[0] - fb.offset if ok else None] += 1
+        shift, n = votes.most_common(1)[0] if votes else (None, 0)
+        if shift is None or 2 * n <= sum(votes.values()):
+            out.append(run)
+            continue
+        for f in run.fits.values():
+            f.offset += shift
+        prev.fits.update(run.fits)
+        prev.points += run.points
+    return out
 
 
 # ------------------------------------------------------------------ mástil sin mano y evidencia

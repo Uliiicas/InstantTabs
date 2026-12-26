@@ -161,15 +161,18 @@ def fuse(base: dict, track: vision.VisualTrack, settings: dict, *, weight: float
     return out
 
 
+# Video que se mira antes de la primera nota y después de la última: el mástil se numera mejor con más
+# imagen alrededor, y así las notas de las puntas no dependen de unos pocos cuadros.
+MARGIN = 2.0
+
+
 def analyze(path: Path, base: dict, settings: dict, calibration: dict | None = None,
             progress=None, cancel=None, fps: float = 15.0) -> dict:
     notes = base.get("notes", [])
-    start = max(0.0, (min((n["t"] for n in notes), default=settings.get("trimStart") or 0.0)) - 0.5)
-    end = max((n["t"] + n["dur"] for n in notes), default=None)
-    if settings.get("trimEnd"):
-        end = settings["trimEnd"] if end is None else min(end + 0.5, settings["trimEnd"])
-    elif end is not None:
-        end += 0.5
+    start = max(0.0, min((n["t"] for n in notes), default=settings.get("trimStart") or 0.0) - MARGIN)
+    end = max((n["t"] + n["dur"] for n in notes), default=settings.get("trimEnd"))
+    if end is not None:
+        end += MARGIN
     track = vision.analyze_video(path, start=start, end=end, n_strings=len(settings["tuning"]),
                                  calibration=calibration, fps=fps, progress=progress, cancel=cancel)
     if progress:

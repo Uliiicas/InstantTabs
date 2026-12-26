@@ -224,6 +224,20 @@ Son las cifras finales, con la red del mástil afinada que se describe más abaj
 - Lo que queda sin número en el primer examen es una guitarra clásica sin puntos (40 de los 47 cuadros) y tramos sueltos muy movidos. En el recortado son las dos clásicas sin puntos, un primer plano extremo en el que entran apenas 5 trastes y cuadros sueltos.
 - **Cortes de plano**: dos cuadros solo se enlazan si los puntos seguidos se mueven como una sola pieza y si el mástil se parece con los dientes puestos como dice el enlace. Entre 1.010 pares de videos distintos el parecido fue menor que 0,25 en el 96 %; en 117 enlaces de la misma toma fue mayor en el 98 %.
 - **Tomas del mismo video**: una toma segura le presta el número a otra dudosa solo si las dos muestran la misma guitarra con claridad. Una primera versión aceptaba alineaciones flojas y corrió 2 y 3 trastes dos videos que solos estaban bien; con el criterio nuevo, 0 errores en 139 pares del primer examen y 1 en 100 del recortado.
+- **Cuadros que quedan afuera de una toma** (2026-12-26). En el primer segundo y medio de Guthrie la app mostraba una nota en el traste 8 de la 3.ª cuerda; el dedo y la tablatura están en el 13 de la 4.ª. El video se empezaba a mirar 0,5 s antes de la primera nota, ahí cuatro cuadros clave no se enlazaban con el resto de la toma y esas notas quedaban sin mástil ni mano; el sonido solo no decide entre las dos posiciones. Desde otros cuatro puntos de comienzo el mástil salía entero: qué se pierde depende de en qué cuadros caen los cuadros clave. Ahora:
+  - un cuadro clave sin enlazar se ubica con el movimiento medido desde el numerado más cercano (hasta 2 s, sin cortes en el medio). Los puntos seguidos a veces se resbalan de un traste a otro cuando la guitarra se mueve rápido, así que se acepta solo si los trastes caen sobre los marcados y el mástil se parece más en ese lugar que corrido. En 3.482 pares de cuadros de 16 videos caseros con las dos ubicaciones conocidas, 88 arrastres estaban mal por más de medio traste (el peor, 11); con la comprobación pasan 31, el peor corrido 0,7 trastes, y se aceptan 96,5 % de los buenos;
+  - dos pedazos de la misma toma se unen con ese mismo movimiento, y uno demasiado corto recibe el número del vecino;
+  - todo se hace dos veces, con los cuadros clave de una pasada en medio de los de la otra, y cada una completa lo que perdió la otra;
+  - el video se mira desde 2 s antes de la primera nota y hasta 2 s después de la última.
+
+  Medido en 32 videos caseros, analizando 6 s desde cinco puntos de comienzo distintos en cada uno (cuentan también dos videos que casi no se pueden numerar):
+
+  | Cuadros con mástil | Antes | Ahora |
+  |---|---|---|
+  | Primer 1,3 s del tramo | 88,6 % | 90,7 % |
+  | Resto del tramo | 90,5 % | 92,4 % |
+
+  Contra la lectura del video entero, 22 de esos 12.885 cuadros quedan corridos medio traste o más (antes 11 de 12.611); 14 son de un mismo momento de un video. La red del mástil trabaja el doble, así que la parte de video tarda más.
 - Para revisar un video sin moverlo de la máquina: `python -m instanttabs.neck_video video.mp4` imprime las tomas, su confianza y las alternativas, sin imágenes.
 
 ## La mano que pisa, mirada sobre el mástil enderezado (2026-12-23)

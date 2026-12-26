@@ -192,6 +192,91 @@ def test_un_cuadro_mal_marcado_no_corta_la_toma(monkeypatch):
     assert e.max() < 0.3, e.round(2)
 
 
+def _unlinked(monkeypatch, bad):
+    """Los cuadros clave ``bad`` (índices) no se enlazan con ninguno, como los que la red marca mal."""
+    join, times = fn._join, {round(k * 4 / 15, 3) for k in bad}
+    monkeypatch.setattr(fn, "_join", lambda a, f, b, m, body: None if {round(a.t, 3), round(b.t, 3)} & times
+                        else join(a, f, b, m, body))
+
+
+def _errors(path, cams):
+    return np.array([np.nan if f is None else np.abs(fret_errors(f[1], c)).max() for f, c in zip(path.frames, cams)])
+
+
+@pytest.mark.parametrize("bad", [range(0, 5), range(5, 11)])
+def test_los_cuadros_sin_enlazar_se_ubican_con_el_movimiento(monkeypatch, bad):
+    """Más de un segundo sin enlazar, al comienzo o a mitad de la toma: el video sigue sin corte."""
+    _unlinked(monkeypatch, bad)
+    cams = [sway(i) for i in range(64)]
+    path = run_video(cams, monkeypatch)
+    assert not set(bad) & {k for r in path.runs for k in r.fits}
+    e = _errors(path, cams)
+    assert np.isfinite(e).all() and e.max() < 0.35, e.round(2)
+
+
+@pytest.mark.parametrize("frets", [0, 0.5, 1, 2])
+def test_un_arrastre_que_se_resbalo_no_ubica_el_mastil(monkeypatch, frets):
+    """Si los puntos seguidos saltaron de un traste a otro, ese tramo queda sin mástil: mejor nada que mal."""
+    _unlinked(monkeypatch, range(0, 5))
+    carried, slip = fn.carried, np.eye(3)
+    slip[0, 2] = (nm.fret_x(7 + frets) - nm.fret_x(7)) * W / 0.5
+    monkeypatch.setattr(fn, "carried", lambda *a: None if carried(*a) is None else slip @ carried(*a))
+    path = run_video([camera(0.1, 0.6)] * 48, monkeypatch)
+    found = [f is not None for f in path.frames[:16]]
+    assert path.runs and (all(found) if frets == 0 else not any(found))
+
+
+def test_un_corte_no_deja_arrastrar_el_mastil(monkeypatch):
+    _unlinked(monkeypatch, range(0, 4))
+    a = [np.array([[-1, 0, W], [0, 1, 0], [0, 0, 1.0]]) @ sway(i, x0=0.2, width=0.42) for i in range(16)]
+    path = run_video(a + [sway(i) for i in range(32)], monkeypatch)
+    assert all(f is None for f in path.frames[:16]) and all(f is not None for f in path.frames[16:])
+
+
+def test_un_pedazo_corto_recibe_el_numero_del_vecino(monkeypatch):
+    """Dos cuadros buenos sueltos (menos que ``MIN_RUN``), cuatro sin enlazar y después el resto de la toma."""
+    _unlinked(monkeypatch, range(2, 6))
+    cams = [sway(i) for i in range(56)]
+    path = run_video(cams, monkeypatch)
+    assert len(path.runs) == 1 and set(path.runs[0].fits) == {0, 1, *range(6, 14)}
+    e = _errors(path, cams)
+    assert np.isfinite(e).all() and e.max() < 0.35, e.round(2)
+
+
+def test_lo_que_pierde_una_pasada_lo_pone_la_otra(monkeypatch):
+    """Los cuadros clave de una pasada salen vacíos el primer segundo y medio; los de la otra, no."""
+    monkeypatch.setattr(fn, "look", dots_look)
+    cams, now = [sway(i) for i in range(48)], {}
+
+    def segment(rgb, t):
+        i = now["i"]
+        return None if i < 24 and i % 4 == 0 else (masks(cams[i]), 1.0, 0, 0)
+
+    v = nv.NeckTwice(0.25, segment)
+    for i, c in enumerate(cams):
+        now["i"] = i
+        v.add(i / 15, picture(c, i))
+    one, two = (w.finish() for w in v.views)
+    assert all(f is None for f in one.frames[:24]) and two.frames[0] is None
+    path = nv.complete(one, two)
+    e = _errors(path, cams)
+    assert np.isfinite(e[2:]).all() and np.nanmax(e) < 0.35, e.round(2)
+    ts = [k[0] for k in path.keys]
+    assert ts == sorted(set(ts)) and ts[0] < 0.2
+
+
+def test_dos_pasadas_que_se_contradicen_no_se_mezclan():
+    at = lambda t, f: (t, camera(nm.fret_x(f), nm.fret_x(f) + 0.5), 9, 0.95)  # noqa: E731
+    a = nv.NeckPath([(*at(0.4, 0), False)], [None, None, at(0.2, 0), at(0.3, 0), at(0.4, 0)], [-1, -1, 0, 0, 0], ["a"])
+    same = nv.NeckPath([(*at(0.1, 0), False)], [None, at(0.1, 0), at(0.2, 0), None, None], [-1, 0, 0, -1, -1], ["b"])
+    other = nv.NeckPath([(*at(0.1, 1), False)], [None, at(0.1, 1), at(0.2, 1), None, None], [-1, 0, 0, -1, -1], ["b"])
+    good = nv.complete(same, a)
+    assert [f is not None for f in good.frames] == [False, True, True, True, True] and good.run_of == [-1, 1, 0, 0, 0]
+    assert [k[0] for k in good.keys] == [0.1, 0.4]
+    bad = nv.complete(a, other)
+    assert bad.frames[1] is None and len(bad.keys) == 1
+
+
 def test_sin_evidencia_no_inventa_un_numero(monkeypatch):
     flat = lambda s, m, r, first: (np.zeros((len(s), len(fn.SHIFTS))), np.full(len(s), 10.0))  # noqa: E731
     path = run_video([sway(i) for i in range(30)], monkeypatch, look=flat)

@@ -188,7 +188,7 @@ def test_api_version_audiovisual(app_home, videos):
         m = c.post("/api/media", files={"file": ("mastil.mp4", f)}).json()
 
     def wait(jid):
-        for _ in range(1200):
+        for _ in range(2400):
             j = c.get(f"/api/jobs/{jid}").json()
             if j["state"] in ("done", "error", "cancelled"):
                 return j
@@ -256,7 +256,7 @@ def test_api_fallo_de_vision_conserva_el_audio(app_home, videos, monkeypatch):
     with open(videos["frontal"], "rb") as f:
         m = c.post("/api/media", files={"file": ("mastil.mp4", f)}).json()
     j = c.post("/api/jobs", json={"mediaId": m["id"], "params": {}, "audiovisual": True}).json()
-    for _ in range(1200):
+    for _ in range(2400):
         j = c.get(f"/api/jobs/{j['id']}").json()
         if j["state"] in ("done", "error", "cancelled"):
             break
