@@ -21,7 +21,7 @@ python -m itrain.solos.build armar DESCARGAS DATOS --horas 4.5 --procesos 4   # 
 python -m itrain.solos.build resumen DATOS
 python -m itrain.features DATOS/train DATOS/feat_train --work DATOS/work --hop 2.0 --levels 13,14   # 10 GB
 python -m itrain.features DATOS/val DATOS/feat_val --work DATOS/work --hop 2.0 --levels 13,14       # 0,7 GB
-python -m itrain.train … --real-weights 7:1,8:1.5,9:1,10:2,13:3,14:1.5
+python -m itrain.train … --real-weights 7:1,8:1.5,9:1,10:2,13:3,14:1.5 --maestro e3.onnx --destilar 0.5
 ```
 
 Mismo número de clip, mismo audio: borrar `DATOS` y volver a armarlo da lo mismo. Con más `--horas` salen frases nuevas
@@ -71,6 +71,30 @@ Cuánto lee hoy la app (e3 + xl1, 2026-12-26) en una muestra de este material, c
 
 En las reales solo cuentan las notas seguras, así que ahí el acierto sale más alto de lo que es.
 
+### Ensayo corto: ¿enseña?
+
+e3 afinado apenas 700 pasos de 16 ventanas (15 min en 4 núcleos) con un tercio del nivel 13, la mitad del 14 y GuitarSet,
+sin y con maestro (`--maestro` e3 `--destilar 0.5`). Acierto / precisión en validación, con los umbrales de la app y sin
+xl1; «rápidas» es el acierto en las notas a menos de 110 ms de otra:
+
+| Validación | Notas | e3, el de hoy | Afinado | Afinado con maestro |
+|---|---|---|---|---|
+| Armadas | 3.409 | 0,743 / 0,920; rápidas 0,722 | 0,954 / 0,923; rápidas 0,952 | 0,938 / 0,929; rápidas 0,934 |
+| Oslo, 4 guitarristas que no escuchó | 2.001 | 0,656 / 0,844; rápidas 0,521 | 0,742 / 0,825; rápidas 0,646 | 0,726 / 0,840; rápidas 0,625 |
+| GuitarSet 04, limpia | 1.247 | 0,865 / 0,851; rápidas 0,712 | 0,878 / 0,829; rápidas 0,743 | 0,875 / 0,839; rápidas 0,728 |
+| GuitarSet 04, amplificador simulado | 1.247 | 0,800 / 0,777; rápidas 0,610 | 0,844 / 0,749; rápidas 0,666 | 0,836 / 0,761; rápidas 0,650 |
+
+- Enseña lo suyo sin olvidar lo anterior, y **conviene el maestro**: conserva casi toda la mejora y pierde la mitad de
+  precisión que sin él. Subiendo el umbral de inicio (a 0,7–0,8 según el material) se vuelve a la precisión de hoy: en
+  Oslo las rápidas quedan en 0,608 y en GuitarSet limpia el acierto baja 1 punto.
+- Hay que volver a decidir si xl1 acompaña: junto al modelo afinado baja el acierto **y** la precisión en lo rápido (Oslo,
+  0,726 / 0,840 solo y 0,714 / 0,806 con xl1).
+- En Oslo la referencia es el anotador automático, con lo dudoso incluido: parte de la mejora puede ser aprender sus
+  costumbres. Y las repetidas a púa pasan de 0,50 a 0,93 en las armadas, pero en tomas reales apenas de 0,54 a 0,56.
+  Lo que vale es el examen con los videos de Ulises.
+
+Todos los números: `training/resultados/solos_rapidos_2026-12-26.json`.
+
 ## Límites
 
 - El nivel 13 suena real nota por nota, pero la frase no la tocó nadie: falta el ruido de los dedos al cambiar de
@@ -78,6 +102,8 @@ En las reales solo cuentan las notas seguras, así que ahí el acierto sale más
 - Son dos guitarras (humbucker y pastilla simple); no hay palm mute, tapping ni armónicos.
 - En el nivel 14 se tapa justo lo más difícil (donde la app y el anotador no coinciden), y casi no quedan bends agudos:
   esos los aporta el 13.
+- Con un modelo ya afinado se puede recuperar parte de eso: correr `passages.py` de nuevo con él como segunda opinión
+  (`INSTANTTABS_NOTES_MODEL`). De las notas dudosas de validación, la app encuentra 10 de cada 100 y el del ensayo, 25.
 - Los tres videos de examen de Ulises y Cliffs of Dover en vivo no se usaron para nada acá.
 
 ## Fuentes y créditos

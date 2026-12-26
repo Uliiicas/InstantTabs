@@ -1,0 +1,316 @@
+{
+ "fecha": "2026-12-26",
+ "que_es": "Ensayo corto para comprobar que los niveles 13 y 14 enseñan: e3 afinado 700 pasos de 16 ventanas en CPU. Sus pesos no se publican.",
+ "entrenamiento": "itrain.train --arch refiner --ch 48 --init e3 --steps 0 --final-steps 700 --lr 9e-4 --batch 16 --real-frac 0.85 --real-weights 7:1.2,8:1.2,13:2.2,14:1 --schedule mezcla; «con maestro» agrega --maestro e3 --destilar 0.5",
+ "datos": {
+  "niveles": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   13,
+   14
+  ],
+  "nota": "un tercio de los clips del nivel 13, la mitad de los del 14, GuitarSet 00–03 (7 y 8) y 12 clips sintéticos por nivel; sin Guitar-TECHS (9 y 10)"
+ },
+ "medicion": "ataque a ±50 ms y misma nota; umbrales de la app 0,6/0,3/35 ms/0,35. Rápidas: a menos de 110 ms de otra. Repetidas: misma nota a menos de 130 ms. En Oslo la referencia es el anotador automático, con las notas dudosas incluidas",
+ "resultados": {
+  "armadas": {
+   "notas": 3409,
+   "n_rapidas": 2953,
+   "n_repetidas": 706,
+   "n_agudas_73": 1818,
+   "e3 (hoy)": {
+    "aciertos": 0.743,
+    "precision": 0.92,
+    "rapidas": 0.722,
+    "repetidas": 0.499,
+    "agudas_73": 0.744
+   },
+   "afinado": {
+    "aciertos": 0.954,
+    "precision": 0.923,
+    "rapidas": 0.952,
+    "repetidas": 0.959,
+    "agudas_73": 0.951,
+    "a_la_precision_de_hoy": {
+     "umbral": 0.54,
+     "aciertos": 0.957,
+     "rapidas": 0.955,
+     "repetidas": 0.968,
+     "agudas_73": 0.954
+    }
+   },
+   "afinado con maestro": {
+    "aciertos": 0.938,
+    "precision": 0.929,
+    "rapidas": 0.934,
+    "repetidas": 0.932,
+    "agudas_73": 0.936,
+    "a_la_precision_de_hoy": {
+     "umbral": 0.45,
+     "aciertos": 0.948,
+     "rapidas": 0.945,
+     "repetidas": 0.946,
+     "agudas_73": 0.947
+    }
+   },
+   "e3 + xl1 (la app de hoy)": {
+    "aciertos": 0.799,
+    "precision": 0.892,
+    "rapidas": 0.782,
+    "repetidas": 0.625,
+    "agudas_73": 0.798
+   },
+   "afinado + xl1": {
+    "aciertos": 0.941,
+    "precision": 0.899,
+    "rapidas": 0.94,
+    "repetidas": 0.96,
+    "agudas_73": 0.946,
+    "a_la_precision_de_hoy": {
+     "umbral": 0.53,
+     "aciertos": 0.943,
+     "rapidas": 0.942,
+     "repetidas": 0.97,
+     "agudas_73": 0.949
+    }
+   },
+   "afinado con maestro + xl1": {
+    "aciertos": 0.926,
+    "precision": 0.903,
+    "rapidas": 0.923,
+    "repetidas": 0.933,
+    "agudas_73": 0.932,
+    "a_la_precision_de_hoy": {
+     "umbral": 0.48,
+     "aciertos": 0.933,
+     "rapidas": 0.931,
+     "repetidas": 0.946,
+     "agudas_73": 0.938
+    }
+   }
+  },
+  "oslo_guitarristas_nuevos": {
+   "notas": 2001,
+   "n_rapidas": 1083,
+   "n_repetidas": 228,
+   "n_agudas_73": 294,
+   "e3 (hoy)": {
+    "aciertos": 0.656,
+    "precision": 0.844,
+    "rapidas": 0.521,
+    "repetidas": 0.535,
+    "agudas_73": 0.752
+   },
+   "afinado": {
+    "aciertos": 0.742,
+    "precision": 0.825,
+    "rapidas": 0.646,
+    "repetidas": 0.575,
+    "agudas_73": 0.816,
+    "a_la_precision_de_hoy": null
+   },
+   "afinado con maestro": {
+    "aciertos": 0.726,
+    "precision": 0.84,
+    "rapidas": 0.625,
+    "repetidas": 0.557,
+    "agudas_73": 0.806,
+    "a_la_precision_de_hoy": {
+     "umbral": 0.7,
+     "aciertos": 0.713,
+     "rapidas": 0.608,
+     "repetidas": 0.539,
+     "agudas_73": 0.799
+    }
+   },
+   "e3 + xl1 (la app de hoy)": {
+    "aciertos": 0.672,
+    "precision": 0.811,
+    "rapidas": 0.545,
+    "repetidas": 0.539,
+    "agudas_73": 0.772
+   },
+   "afinado + xl1": {
+    "aciertos": 0.733,
+    "precision": 0.8,
+    "rapidas": 0.638,
+    "repetidas": 0.592,
+    "agudas_73": 0.813,
+    "a_la_precision_de_hoy": {
+     "umbral": 0.73,
+     "aciertos": 0.725,
+     "rapidas": 0.623,
+     "repetidas": 0.588,
+     "agudas_73": 0.806
+    }
+   },
+   "afinado con maestro + xl1": {
+    "aciertos": 0.714,
+    "precision": 0.806,
+    "rapidas": 0.608,
+    "repetidas": 0.579,
+    "agudas_73": 0.803,
+    "a_la_precision_de_hoy": {
+     "umbral": 0.67,
+     "aciertos": 0.707,
+     "rapidas": 0.6,
+     "repetidas": 0.564,
+     "agudas_73": 0.801
+    }
+   }
+  },
+  "guitarset_04": {
+   "notas": 1247,
+   "n_rapidas": 323,
+   "n_repetidas": 72,
+   "n_agudas_73": 46,
+   "e3 (hoy)": {
+    "aciertos": 0.865,
+    "precision": 0.851,
+    "rapidas": 0.712,
+    "repetidas": 0.569,
+    "agudas_73": 0.891
+   },
+   "afinado": {
+    "aciertos": 0.878,
+    "precision": 0.829,
+    "rapidas": 0.743,
+    "repetidas": 0.583,
+    "agudas_73": 0.891,
+    "a_la_precision_de_hoy": null
+   },
+   "afinado con maestro": {
+    "aciertos": 0.875,
+    "precision": 0.839,
+    "rapidas": 0.728,
+    "repetidas": 0.569,
+    "agudas_73": 0.891,
+    "a_la_precision_de_hoy": {
+     "umbral": 0.82,
+     "aciertos": 0.857,
+     "rapidas": 0.697,
+     "repetidas": 0.514,
+     "agudas_73": 0.881
+    }
+   },
+   "e3 + xl1 (la app de hoy)": {
+    "aciertos": 0.882,
+    "precision": 0.826,
+    "rapidas": 0.715,
+    "repetidas": 0.569,
+    "agudas_73": 0.891
+   },
+   "afinado + xl1": {
+    "aciertos": 0.892,
+    "precision": 0.808,
+    "rapidas": 0.734,
+    "repetidas": 0.569,
+    "agudas_73": 0.891,
+    "a_la_precision_de_hoy": {
+     "umbral": 0.78,
+     "aciertos": 0.881,
+     "rapidas": 0.722,
+     "repetidas": 0.556,
+     "agudas_73": 0.891
+    }
+   },
+   "afinado con maestro + xl1": {
+    "aciertos": 0.889,
+    "precision": 0.815,
+    "rapidas": 0.728,
+    "repetidas": 0.569,
+    "agudas_73": 0.891,
+    "a_la_precision_de_hoy": {
+     "umbral": 0.7,
+     "aciertos": 0.882,
+     "rapidas": 0.718,
+     "repetidas": 0.569,
+     "agudas_73": 0.891
+    }
+   }
+  },
+  "guitarset_04_amplificador_simulado": {
+   "notas": 1247,
+   "n_rapidas": 323,
+   "n_repetidas": 72,
+   "n_agudas_73": 46,
+   "e3 (hoy)": {
+    "aciertos": 0.8,
+    "precision": 0.777,
+    "rapidas": 0.61,
+    "repetidas": 0.5,
+    "agudas_73": 0.674
+   },
+   "afinado": {
+    "aciertos": 0.844,
+    "precision": 0.749,
+    "rapidas": 0.666,
+    "repetidas": 0.569,
+    "agudas_73": 0.913,
+    "a_la_precision_de_hoy": {
+     "umbral": 0.82,
+     "aciertos": 0.824,
+     "rapidas": 0.624,
+     "repetidas": 0.542,
+     "agudas_73": 0.844
+    }
+   },
+   "afinado con maestro": {
+    "aciertos": 0.836,
+    "precision": 0.761,
+    "rapidas": 0.65,
+    "repetidas": 0.556,
+    "agudas_73": 0.891,
+    "a_la_precision_de_hoy": {
+     "umbral": 0.75,
+     "aciertos": 0.817,
+     "rapidas": 0.61,
+     "repetidas": 0.528,
+     "agudas_73": 0.804
+    }
+   },
+   "e3 + xl1 (la app de hoy)": {
+    "aciertos": 0.848,
+    "precision": 0.755,
+    "rapidas": 0.647,
+    "repetidas": 0.542,
+    "agudas_73": 0.826
+   },
+   "afinado + xl1": {
+    "aciertos": 0.872,
+    "precision": 0.728,
+    "rapidas": 0.697,
+    "repetidas": 0.583,
+    "agudas_73": 0.935,
+    "a_la_precision_de_hoy": {
+     "umbral": 0.74,
+     "aciertos": 0.856,
+     "rapidas": 0.662,
+     "repetidas": 0.583,
+     "agudas_73": 0.913
+    }
+   },
+   "afinado con maestro + xl1": {
+    "aciertos": 0.864,
+    "precision": 0.739,
+    "rapidas": 0.678,
+    "repetidas": 0.583,
+    "agudas_73": 0.87,
+    "a_la_precision_de_hoy": {
+     "umbral": 0.68,
+     "aciertos": 0.858,
+     "rapidas": 0.662,
+     "repetidas": 0.583,
+     "agudas_73": 0.87
+    }
+   }
+  }
+ }
+}
