@@ -2,6 +2,7 @@
 // Cursor, frase, tablatura, mástil, síntesis y metrónomo se calculan en cada fotograma
 // a partir de media.currentTime. No hay temporizadores independientes que acumulen deriva.
 import type { NoteEvent, Timing } from "../types";
+import { beatGrid, type BeatGrid } from "./beats";
 
 export type Source = "original" | "stem" | "synth";
 export type FrameListener = (t: number, playing: boolean) => void;
@@ -40,6 +41,7 @@ export class Player {
   private live: AudioScheduledSourceNode[] = [];
   private vfc: { mediaTime: number; display: number } | null = null;
   private countingIn = false;
+  private grid: ({ timing: Timing } & BeatGrid) | null = null;
 
   attach(media: HTMLMediaElement) {
     this.media = media;
@@ -272,10 +274,9 @@ export class Player {
       }
     }
     if (this.metronomeOn && this.timing) {
-      const period = 60 / this.timing.bpm;
-      const k0 = Math.ceil((from - this.timing.firstBeatSec) / period);
-      for (let k = k0; ; k++) {
-        const bt = this.timing.firstBeatSec + k * period;
+      if (this.grid?.timing !== this.timing) this.grid = { timing: this.timing, ...beatGrid(this.timing) };
+      for (let k = Math.floor(this.grid.pos(from)); ; k++) {
+        const bt = this.grid.at(k);
         if (bt >= to) break;
         if (bt < from) continue;
         if (this.loop && (bt < this.loop.a || bt >= this.loop.b)) continue;

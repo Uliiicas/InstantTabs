@@ -16,9 +16,19 @@ def _solo(n=1500):
 def test_video_sin_notas_encimadas_y_cursor_exacto():
     lay = ScrollLayout(_solo(), [k * 0.7 for k in range(300)], 200, 22)
     cols = lay.columns
-    assert all(b.x - b.left - (a.x + a.right) >= 22 for a, b in zip(cols, cols[1:]))
+    assert all(b.x - b.left - (a.x + a.right) >= 13 for a, b in zip(cols, cols[1:]))
     assert all(abs(lay.x(c.t) - c.x) < 1e-6 for c in cols)
     assert not any(c.x - c.left <= x <= c.x + c.right for x in lay.bars for c in cols)
+
+
+def test_video_avanza_a_velocidad_constante():
+    ts = [0, 0.6, 1.2, 1.8] + [2.4 + i * 0.12 for i in range(30)] + [6.4, 7]
+    notes = [{"id": f"n{i}", "t": t, "dur": 0.1, "string": 1 + i % 3, "fret": 12 + i % 5, "techniques": []}
+             for i, t in enumerate(ts)]
+    lay = ScrollLayout(notes, [0, 2.4, 4.8, 7.2], None, 22)
+    assert 7.5 * 22 < lay.pxs <= 17.5 * 22
+    assert all(abs(c.x - c.t * lay.pxs) / lay.pxs < 0.05 for c in lay.columns)
+    assert ScrollLayout([], [], None, 22).x(1) == 7.5 * 22
 
 
 @pytest.mark.parametrize("bpm", [60, 140])

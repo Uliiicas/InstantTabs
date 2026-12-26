@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { NoteEvent, Phrase, Settings, Timing } from "../types";
 import type { Player } from "../lib/player";
+import { beatGrid } from "../lib/beats";
 import { noteName } from "../lib/music";
 import {
   BEND_ARROW_PX,
@@ -11,6 +12,7 @@ import {
   labelWidth,
   layoutTab,
   noteLabel,
+  tapeSpeed,
   wavePath,
   type TabColumn,
   type TabLayout,
@@ -36,7 +38,8 @@ const GAP = 30;
 const GUTTER = 38;
 /** Las notas más cortas no llevan línea de duración: en un pasaje rápido serían solo ruido entre los números. */
 const SUSTAIN_MIN_S = 0.25;
-const CURSOR_FRAC = 0.3;
+/** El cursor va cerca de la izquierda para que se vea más de lo que viene. */
+const CURSOR_FRAC = 0.22;
 
 /** Tablatura desplazable bajo un cursor fijo. El desplazamiento y el resaltado se aplican
  * directamente al DOM en cada fotograma a partir del reloj del medio (sin re-render de React). */
@@ -45,7 +48,8 @@ export const TabView = memo(function TabView(props: Props) {
   const nStr = settings.tuning.length;
   const hasUnassigned = notes.some((n) => n.string == null);
   const height = H_TOP + (nStr - 1) * GAP + (hasUnassigned ? 58 : 34);
-  const pxs = 170 * zoom; // píxeles por segundo
+  const speed = useMemo(() => tapeSpeed(notes), [notes]);
+  const pxs = speed * zoom; // píxeles por segundo, los mismos en toda la canción
   const offset = settings.tabOffsetMs / 1000;
   const content = useRef<SVGGElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -68,15 +72,16 @@ export const TabView = memo(function TabView(props: Props) {
   const grid = useMemo(() => {
     if (!notes.length) return { bars: [] as { t: number; num: number }[], beats: [] as number[] };
     const period = 60 / timing.bpm;
-    const t0 = Math.min(...notes.map((n) => n.t)) - 4 * period;
-    const t1 = Math.max(...notes.map((n) => n.t + n.dur)) + 4 * period;
+    const t0 = Math.min(...notes.map((n) => n.t)) + offset - 4 * period;
+    const t1 = Math.max(...notes.map((n) => n.t + n.dur)) + offset + 4 * period;
     const bars: { t: number; num: number }[] = [];
     const beats: number[] = [];
-    const k0 = Math.floor((t0 - timing.firstBeatSec) / period);
-    const k1 = Math.ceil((t1 - timing.firstBeatSec) / period);
+    const g = beatGrid(timing);
+    const k0 = Math.floor(g.pos(t0));
+    const k1 = Math.ceil(g.pos(t1));
     if (k1 - k0 > 20000) return { bars, beats };
     for (let k = k0; k <= k1; k++) {
-      const t = timing.firstBeatSec + k * period - offset;
+      const t = g.at(k);
       if (((k % timing.beatsPerBar) + timing.beatsPerBar) % timing.beatsPerBar === 0) bars.push({ t, num: k / timing.beatsPerBar + 1 });
       else beats.push(t);
     }
@@ -85,8 +90,8 @@ export const TabView = memo(function TabView(props: Props) {
 
   // La posición se calcula en el reloj de las notas; el desfase de la tab solo cambia a qué hora se lee.
   const layout = useMemo(
-    () => layoutTab(notes, grid.bars.map((b) => b.t - offset), pxs, zoom),
-    [notes, grid, offset, pxs, zoom],
+    () => layoutTab(notes, grid.bars.map((b) => b.t - offset), pxs),
+    [notes, grid, offset, pxs],
   );
   const tx = (t: number) => layout.xAt(t - offset);
 
