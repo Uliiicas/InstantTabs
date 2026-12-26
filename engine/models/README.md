@@ -8,7 +8,7 @@ Datos de entrenamiento: Guitar-TECHS, H. E. Pedroza, W. Abreu, R. M. Corey e I. 
 
 Para volver a Basic Pitch original, borra o renombra estos dos archivos. Para usar otro modelo, indica su ruta con `INSTANTTABS_NOTES_MODEL`.
 
-## Modelo compañero de notas (opcional)
+## Modelo compañero de notas (xl1)
 
 Si existe `instanttabs_notes_companion.onnx` (o la variable `INSTANTTABS_NOTES_COMPANION`), el motor
 corre los dos modelos y se queda con la activación más alta de cada nota; su salida también permite
@@ -16,7 +16,17 @@ apartar la guitarra de acompañamiento (parámetro `ignoreAccompaniment`, apagad
 `"auto"` solo se aparta donde el compañero deja sin marcar más del 20 % de las notas cercanas; `true`
 aparta siempre. Va apagado porque el compañero también toma por acompañamiento los acordes de la
 propia guitarra (en «Gravity», que alterna acordes y solo, se perdían 9 de cada 100 notas). Si trae un `.json` al lado, sus umbrales son los
-de la combinación. Hoy no viene en el repositorio (xl1 está solo en la Mac de Ulises).
+de la combinación.
+
+Desde el 2026-12-26 viene en el repositorio `instanttabs_notes_companion.onnx` (1,2 MB, sha256
+`ea629c0f…2d0d`): el modelo xl1, Basic Pitch 0.4.0 con un refinador residual más grande (64 canales)
+entrenado en la Mac de Ulises con el mismo audio que e3 (sintético propio, GuitarSet y Guitar-TECHS)
+más mezclas de una guitarra principal con otra de acompañamiento armadas con esas mismas tomas. No trae
+`.json`, así que la combinación usa los umbrales de e3. Solo, xl1 calla notas de guitarra sola; junto a e3
+encuentra más de las notas tocadas en los cuatro temas del examen real (Mr. Tabs 0,703 → 0,762, Guthrie
+0,621 → 0,639, Gravity 0,923 → 0,940, Cliffs en vivo 0,775 → 0,830) y escribe algunas de más (precisión
+0,612 → 0,603, 0,724 → 0,671, 0,751 → 0,722, 0,684 → 0,633). El análisis de notas tarda de 30 a 60 % más.
+Para no usarlo: `INSTANTTABS_NOTES_COMPANION=` (vacío). Misma licencia que el modelo principal (ver `NOTICE`).
 
 ## Modelo de mano (modo audiovisual)
 
