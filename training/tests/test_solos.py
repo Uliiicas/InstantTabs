@@ -207,6 +207,20 @@ def test_en_los_tramos_dudosos_no_se_entrena():
     assert features.REAL_DIRS[13] == "sg_frases" and features.REAL_DIRS[14] == "impro_rapida"
 
 
+def test_lo_dudoso_no_cuenta_al_medir(monkeypatch):
+    pytest.importorskip("mir_eval")
+    pytest.importorskip("onnx")
+    from itrain import evaluate
+
+    ref = {"notes": [{"t": 0.5, "dur": 0.4, "midi": 70}, {"t": 2.0, "dur": 0.3, "midi": 72}], "ignore": [[1.0, 1.6]]}
+    heard = [{"t": 0.51, "dur": 0.4, "midi": 70}, {"t": 1.3, "dur": 0.2, "midi": 65}, {"t": 2.01, "dur": 0.3, "midi": 72}]
+    monkeypatch.setattr(evaluate, "to_notes", lambda *a: heard)
+    r = evaluate.score([(None, ref, None, None)])
+    assert r["precision"] == 1 and r["recall"] == 1
+    r = evaluate.score([(None, {"notes": ref["notes"]}, None, None)])
+    assert r["precision"] < 1 and r["recall"] == 1
+
+
 def test_baja_solo_lo_pedido_de_un_zip(tmp_path, monkeypatch):
     def wav(n):
         b = io.BytesIO()
