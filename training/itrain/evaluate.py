@@ -57,8 +57,15 @@ def predict_folder(folder: Path, tr: OnnxTranscriber):
     return outs
 
 
+def known(notes, ref, edge=0.03):
+    """Sin las notas que empiezan donde la referencia no sabe qué suena (``ignore``, nivel 14)."""
+    spans = ref.get("ignore", ())
+    return [n for n in notes if not any(a - edge <= n["t"] <= b + edge for a, b in spans)]
+
+
 def score(preds, onset_threshold=0.5, frame_threshold=0.3, min_note_ms=58.0, min_conf=0.5):
-    counts = [metrics.evaluate(ref_notes(ref), to_notes(o, onset_threshold, frame_threshold, min_note_ms, audio, min_conf))
+    counts = [metrics.evaluate(known(ref_notes(ref), ref),
+                               known(to_notes(o, onset_threshold, frame_threshold, min_note_ms, audio, min_conf), ref))
               for _, ref, o, audio in preds]
     return metrics.summarize(counts)
 

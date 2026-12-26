@@ -173,7 +173,7 @@ def val_loss(head, val, w, max_batches=8, part=None):
 
 
 def train(train_root: Path, val_root: Path, work: Path, out: Path, steps_per_stage=500, final_steps=1000,
-          batch=16, lr=5e-4, l2sp=1e-3, seed=0, levels=range(0, 13), arch="head", schedule="curriculum",
+          batch=16, lr=5e-4, l2sp=1e-3, seed=0, levels=range(0, 15), arch="head", schedule="curriculum",
           real_frac=0.5, real_weights=None, ch=32, init=None, device="cpu", batch_size=None, save_every=500,
           from_partial=None, partial_step=0, cch=24, contour_only=False, synth_weights=None, teacher=None,
           distill=0.0, teacher_ch=48, distill_where="acierta", contour_ce=0.0, contour_move=1.0, move_boost=0.0,

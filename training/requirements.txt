@@ -7,6 +7,7 @@ torch
 librosa
 mir_eval
 soundfile
+soxr
 pretty_midi
 scipy
 resampy<0.4.3  # lo importa basic_pitch (instalado con --no-deps)

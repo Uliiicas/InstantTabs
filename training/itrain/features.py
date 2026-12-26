@@ -22,8 +22,10 @@ SR = 22050
 FPS = SR / HOP
 IGNORE = 2
 REAL_LEVEL = 7  # GuitarSet (audio real), carpeta «guitarset» en vez de «nivel7»
-# niveles de audio real (carpeta → número). 8+ = guitarra eléctrica (ver realdata.py)
-REAL_DIRS = {7: "guitarset", 8: "gs_elec", 9: "gtechs_amp", 10: "gtechs_elec", 11: "lead_mix"}
+# niveles de audio real (carpeta → número). 8 a 11 = guitarra eléctrica (ver realdata.py); 13 y 14 = solos
+# rápidos (ver solos/)
+REAL_DIRS = {7: "guitarset", 8: "gs_elec", 9: "gtechs_amp", 10: "gtechs_elec", 11: "lead_mix",
+             13: "sg_frases", 14: "impro_rapida"}
 REAL_LEVELS = tuple(REAL_DIRS)
 # Desplazamiento de las etiquetas en cuadros. Medido: con 0 los inicios salen
 # a +3 ms del real; con +1,37 (el pico del modelo original) salían a +16 ms.
@@ -132,9 +134,10 @@ def _note_frames(n: dict, p: int, f0: float, a: int, b: int, pos: np.ndarray, ig
     return onset_semi
 
 
-def targets(notes: list[dict], start: float, contour_ok: bool = True):
+def targets(notes: list[dict], start: float, contour_ok: bool = True, ignore=()):
     """Objetivos por cuadro. ``cents`` de una nota: lista por cuadro (None = cuadro sin altura fiable)
-    o None (nota justo afinada); ``noContour`` en la nota = su curva no se sabe."""
+    o None (nota justo afinada); ``noContour`` en la nota = su curva no se sabe. ``ignore``: tramos
+    [desde, hasta] en segundos del clip donde no se sabe qué suena; ahí no se entrena nada."""
     onset = np.zeros((N_FRAMES, 88), np.uint8)
     note_pos = np.zeros((N_FRAMES, 88), bool)
     note_ign = np.zeros((N_FRAMES, 88), bool)
@@ -183,6 +186,10 @@ def targets(notes: list[dict], start: float, contour_ok: bool = True):
     contour[(contour == 0) & unsure] = IGNORE
     if not contour_ok:  # referencia sin curva de afinación fiable (bends sin cents): no entrenar el contorno
         contour[:] = IGNORE
+    for t0, t1 in ignore:
+        a, b = (int(round((t - start) * FPS + LATENCY_FRAMES)) for t in (t0, t1))
+        for target in (onset, note, contour):
+            target[max(0, a):max(0, b + 1)] = IGNORE
     return onset, note, contour
 
 
@@ -200,7 +207,7 @@ def level_dir(src: Path, lv: int) -> Path:
     return src / REAL_DIRS.get(lv, f"nivel{lv}")
 
 
-def relabel(src: Path, dst: Path, levels=range(0, 13), hop: float = 1.5, out: Path | None = None):
+def relabel(src: Path, dst: Path, levels=range(0, 15), hop: float = 1.5, out: Path | None = None):
     """Rehace solo los objetivos (inicios, notas, contorno) de rasgos ya extraídos, sin volver a pasar el
     audio por el frontal: mismas ventanas, en el mismo orden. Sirve cuando cambian las reglas de etiquetado.
     Con ``out``, deja ahí los objetivos nuevos y un enlace a los rasgos (los de ``dst`` no se tocan)."""
@@ -223,7 +230,7 @@ def relabel(src: Path, dst: Path, levels=range(0, 13), hop: float = 1.5, out: Pa
             n_samples = sf.info(wav).frames
             ref = json.loads(wav.with_suffix(".json").read_text())
             for st in range(0, max(1, n_samples - N_SAMPLES + 1), int(hop * SR)):
-                ons[i], nts[i], cts[i] = targets(ref["notes"], st / SR, not ref.get("noContour"))
+                ons[i], nts[i], cts[i] = targets(ref["notes"], st / SR, not ref.get("noContour"), ref.get("ignore", ()))
                 i += 1
         assert i == len(ons), f"nivel {lv}: {i} ventanas, los rasgos tienen {len(ons)} (¿otro --hop?)"
         for a in (ons, nts, cts):
@@ -231,7 +238,7 @@ def relabel(src: Path, dst: Path, levels=range(0, 13), hop: float = 1.5, out: Pa
         print(f"nivel {lv}: {i} ventanas reetiquetadas", flush=True)
 
 
-def build(src: Path, dst: Path, workdir: Path, levels=range(0, 13), hop: float = 1.5):
+def build(src: Path, dst: Path, workdir: Path, levels=range(0, 15), hop: float = 1.5):
     import onnxruntime as ort
 
     fe, _, _ = split(workdir)
@@ -250,7 +257,7 @@ def build(src: Path, dst: Path, workdir: Path, levels=range(0, 13), hop: float =
                 audio = audio.mean(axis=1)
             ref = json.loads(wav.with_suffix(".json").read_text())
             for st, w in windows(audio, hop):
-                items.append((w, targets(ref["notes"], st, not ref.get("noContour"))))
+                items.append((w, targets(ref["notes"], st, not ref.get("noContour"), ref.get("ignore", ()))))
         n = len(items)
         feat = np.lib.format.open_memmap(dst / f"nivel{lv}_feat.npy", "w+", np.float16, (n, 8, N_FRAMES, 264))
         ons = np.lib.format.open_memmap(dst / f"nivel{lv}_onset.npy", "w+", np.uint8, (n, N_FRAMES, 88))
@@ -276,7 +283,7 @@ if __name__ == "__main__":
     ap.add_argument("--solo-etiquetas", action="store_true", help="rehacer solo los objetivos de rasgos ya extraídos")
     ap.add_argument("--a", dest="out", type=Path, help="con --solo-etiquetas: carpeta nueva para los objetivos")
     a = ap.parse_args()
-    lvs = [int(x) for x in a.levels.split(",")] if a.levels else range(0, 13)
+    lvs = [int(x) for x in a.levels.split(",")] if a.levels else range(0, 15)
     if a.solo_etiquetas:
         relabel(a.src, a.dst, lvs, a.hop, a.out)
     else:
