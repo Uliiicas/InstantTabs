@@ -1,4 +1,6 @@
 *.onnx
 !instanttabs_notes.onnx
 !instanttabs_position.onnx
-!neck_seg.onnx
+!instanttabs_neck.onnx
+!fret_num.onnx
+!hand_neck.onnx

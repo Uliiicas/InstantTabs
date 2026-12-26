@@ -176,7 +176,7 @@ def report(path, start: float = 0.0, end: float | None = None, fps: float = 15.0
     """Cómo se numeró un video, solo en números: sirve para revisar un caso sin mover el video."""
     from . import neck_learned, vision
 
-    missing = [n for n, m in (("neck_seg.onnx", neck_learned), ("fret_num.onnx", fn)) if not m.available()]
+    missing = [n for n, m in (("instanttabs_neck.onnx", neck_learned), ("fret_num.onnx", fn)) if not m.available()]
     if missing:
         raise SystemExit("Falta en engine/models: " + ", ".join(missing))
     v, k = NeckVideo(), 0

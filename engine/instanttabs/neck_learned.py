@@ -1,4 +1,4 @@
-"""Mástil con un modelo aprendido (``engine/models/neck_seg.onnx``).
+"""Mástil con un modelo aprendido (``engine/models/instanttabs_neck.onnx``).
 
 La red (U-Net con ResNet-18, ver ``training/neck``) segmenta en cada cuadro el diapasón, los
 trastes y la cejuela. Entrenada con el dataset «guitar-3» (b101, Roboflow Universe,
@@ -34,13 +34,14 @@ _SESSION_PATH: Path | None = None
 
 def model_path() -> Path | None:
     """``INSTANTTABS_NECK_MODEL`` (``none`` lo apaga y vuelve al detector OpenCV), luego
-    ``engine/models/neck_seg.onnx``."""
+    ``engine/models/instanttabs_neck.onnx``. ``neck_seg.onnx`` es la versión anterior, que
+    ``iniciar.sh`` bajaba de un Release y puede seguir en la carpeta."""
     env = os.environ.get("INSTANTTABS_NECK_MODEL")
     if env:
         p = Path(env)
         return p if env.lower() != "none" and p.is_file() else None
-    p = Path(__file__).resolve().parent.parent / "models" / "neck_seg.onnx"
-    return p if p.is_file() else None
+    folder = Path(__file__).resolve().parent.parent / "models"
+    return next((p for p in (folder / "instanttabs_neck.onnx", folder / "neck_seg.onnx") if p.is_file()), None)
 
 
 def available() -> bool:

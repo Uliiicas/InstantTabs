@@ -7,7 +7,7 @@ sintético propio de InstantTabs, con GuitarSet (Xi et al., ISMIR 2018,
 CC BY 4.0, https://guitarset.weebly.com/) y con Guitar-TECHS (Pedroza et al.,
 2025, CC BY 4.0, https://guitar-techs.github.io/) (2026). La modificación se distribuye bajo Apache-2.0.
 
-neck_seg.onnx
+instanttabs_neck.onnx
 Detector de diapasón, trastes y cejuela (U-Net con codificador ResNet-18).
 El codificador parte de los pesos ImageNet de torchvision (BSD-3-Clause,
 https://github.com/pytorch/vision). Entrenado con el dataset «guitar» v3 de

@@ -1,6 +1,6 @@
 # Detector de mástil
 
-Entrena `engine/models/neck_seg.onnx`, que segmenta diapasón, trastes y cejuela.
+Entrena `engine/models/instanttabs_neck.onnx`, que segmenta diapasón, trastes y cejuela.
 
 Datos: dataset «guitar» v3 de b101 en Roboflow Universe (https://universe.roboflow.com/b101/guitar-g65u6), licencia CC BY 4.0, exportado en formato COCO (segmentación). No se incluye en el repositorio: cada uno lo baja con su cuenta de Roboflow.
 
@@ -8,10 +8,10 @@ Datos: dataset «guitar» v3 de b101 en Roboflow Universe (https://universe.robo
 cd training/neck
 python prep.py <carpeta_coco_descomprimida> <datos_npz>     # 512×512, máscaras de 3 canales
 python train.py <datos_npz> <salida> --epochs 25            # ~1 h 40 min en un Mac M (MPS)
-python export.py <salida>/best.pt ../../engine/models/neck_seg.onnx   # requiere onnx y onnxconverter-common
+python export.py <salida>/best.pt ../../engine/models/instanttabs_neck.onnx   # requiere onnx y onnxconverter-common
 ```
 
-Resultado de la versión publicada (25 pasadas, validación): IoU 0,94 diapasón, 0,79 trastes, 0,85 cejuela.
+Resultado de la primera etapa (25 pasadas, validación): IoU 0,94 diapasón, 0,79 trastes, 0,85 cejuela.
 
 Los aumentos (`train.py: augment`) imitan tomas en vivo: oscurecer, tinte de color, baja resolución, desenfoque de movimiento, compresión JPEG, giro y cambio de escala.
 
@@ -29,7 +29,7 @@ python tune.py <primera.onnx> <datos> vuelta1.pt                # <primera.onnx>
 python export.py vuelta1.pt vuelta1.onnx
 python mistakes.py vuelta1.onnx <datos> errores.json            # en qué vistas inventa un mástil
 python tune.py <primera.onnx> <datos> vuelta2.pt --after vuelta1.pt --mistakes errores.json --epochs 3 --lr 1e-4
-python export.py vuelta2.pt ../../engine/models/neck_seg.onnx
+python export.py vuelta2.pt ../../engine/models/instanttabs_neck.onnx
 ```
 
 La segunda vuelta no es un detalle. La primera encuentra muchos más mástiles, pero también los inventa, chicos: en 708 fotos sin guitarra que no entraron en el entrenamiento, el motor veía uno con cinco trastes o más en el 21 % (con la red publicada, 3 %). Una marca chica casi no pesa en el error promedio del cuadro, así que ahora se castiga aparte, y `mistakes.py` busca las vistas del motor en las que pasa para volver a mostrarlas. Después de esa vuelta queda en 2,3 %, y en 1,1 % porque el motor descarta los mástiles demasiado chicos para leer una mano (`neck_learned.MIN_NECK`).

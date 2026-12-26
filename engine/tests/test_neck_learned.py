@@ -79,3 +79,15 @@ def test_un_mastil_demasiado_chico_no_cuenta(monkeypatch, length, seen):
         prob, k, x0, y0 = out
         ys, xs = np.nonzero(prob[..., 0] > 0.5)
         assert abs(xs.min() / k + x0 - 400) < 4 and abs(xs.max() / k + x0 - 400 - length) < 4
+
+
+def test_usa_la_version_nueva_del_modelo_si_estan_las_dos(monkeypatch, tmp_path):
+    """Quien ya tenía la app conserva ``neck_seg.onnx``, que bajó ``iniciar.sh``."""
+    monkeypatch.delenv("INSTANTTABS_NECK_MODEL", raising=False)
+    monkeypatch.setattr(nl, "__file__", str(tmp_path / "instanttabs" / "neck_learned.py"))
+    (tmp_path / "models").mkdir()
+    assert nl.model_path() is None
+    (tmp_path / "models" / "neck_seg.onnx").touch()
+    assert nl.model_path().name == "neck_seg.onnx"
+    (tmp_path / "models" / "instanttabs_neck.onnx").touch()
+    assert nl.model_path().name == "instanttabs_neck.onnx"
