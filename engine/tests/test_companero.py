@@ -70,3 +70,20 @@ def test_auto_mide_cerca_de_cada_nota():
     notes = a + [RawNote(n.start + shift, n.end + shift, n.midi, n.amplitude, n.confidence, []) for n in b]
     keep, drop = pipeline.split_accompaniment(notes, lead, auto=True)
     assert all(n.start > shift for n in drop) and len(drop) >= 15
+
+
+def test_umbrales_de_la_combinacion(monkeypatch):
+    """Con el compañero, los umbrales son los de su JSON (elegidos para e3 + xl1); sin él, los de e3."""
+    comp = transcribe.COMPANION_MODEL
+    if not comp.is_file():
+        import pytest
+        pytest.skip("falta el modelo compañero")
+    monkeypatch.delenv("INSTANTTABS_NOTES_COMPANION", raising=False)
+    monkeypatch.delenv("INSTANTTABS_NOTES_MODEL", raising=False)
+    cfg = transcribe.model_config()
+    assert cfg["onsetThreshold"] == 0.5 and cfg["gateMinConfidence"] == 0.55
+    assert cfg["frameThreshold"] == 0.3 and cfg["minNoteMs"] == 35
+    monkeypatch.setenv("INSTANTTABS_NOTES_COMPANION", "")
+    solo = transcribe.model_config()
+    assert solo["onsetThreshold"] == 0.6 and solo["gateMinConfidence"] == 0.35
+    assert pipeline.normalize_params({})["onsetThreshold"] == 0.6

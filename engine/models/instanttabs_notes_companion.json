@@ -1,0 +1,12 @@
+{
+ "model": "instanttabs_notes_companion.onnx",
+ "base": "Basic Pitch 0.4.0 nmp.onnx + refinador residual xl1 (64 canales)",
+ "use": "compañero de instanttabs_notes.onnx (e3): se corren los dos y por cada cuadro y nota se queda la activación más alta",
+ "note": "estos umbrales son los de la COMBINACIÓN e3 + xl1 (pisan los de instanttabs_notes.json); elegidos en validación con la regla «la mayor precisión sin perder más de medio punto de acierto, ni en notas rápidas»",
+ "onsetThreshold": 0.5,
+ "frameThreshold": 0.3,
+ "minNoteMs": 35,
+ "gateMinConfidence": 0.55,
+ "trainedOn": "audio sintético propio + GuitarSet (Xi et al. 2018, CC BY 4.0) limpio, por amplificador simulado y desde la pastilla + Guitar-TECHS P1/P2 (Pedroza et al. 2025, CC BY 4.0) + mezclas de esas dos fuentes",
+ "date": "2026-12-26"
+}

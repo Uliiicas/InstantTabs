@@ -1,0 +1,639 @@
+{
+ "fecha": "2026-12-26",
+ "pedido": "Ulises, con la app al día (e3 + xl1): faltan bends en los trastes agudos, las frases rápidas se leen mal y sobran notas.",
+ "como": "Salidas guardadas de e3 y xl1 combinadas como en la app (máximo por cuadro y nota, contorno de e3), decodificadas como el motor (umbral de ataque, de nota, 35 ms, confianza mínima y filtro de armónicos). Acierto: ataque ±50 ms y altura ±50 cents (mir_eval). Rápidas: a menos de 125 ms de otra nota. Validación: GuitarSet, GuitarSet electrificado, Guitar-TECHS con amplificador y electrificado, mezclas guitarra principal + acompañamiento. Prueba: GuitarSet limpio y con distorsión, Guitar-TECHS P3 con amplificador y con distorsión, EGSet12 y mezclas (26.108 notas). Sin audio en el repositorio.",
+ "nombres": {
+  "oX_fY_cZ": "umbral de ataque X, de nota Y, confianza mínima Z (e3 + xl1)",
+  "e3_o0.6_f0.3_c0.35": "e3 solo, como antes del PR 34",
+  "o0.6_f0.3_c0.35": "e3 + xl1 con los umbrales de e3 (main hoy)",
+  "o0.5_f0.3_c0.55": "e3 + xl1 con sus umbrales (este cambio)"
+ },
+ "diagnostico_prueba": {
+  "acierto_por_altura_MIDI": {
+   "guitarset": {
+    "38-52": {
+     "notas": 1696,
+     "acierto": 0.917,
+     "contorno_<=0.2": 0.021
+    },
+    "53-64": {
+     "notas": 4727,
+     "acierto": 0.921,
+     "contorno_<=0.2": 0.021
+    },
+    "65-72": {
+     "notas": 2028,
+     "acierto": 0.902,
+     "contorno_<=0.2": 0.026
+    },
+    "73-79": {
+     "notas": 264,
+     "acierto": 0.928,
+     "contorno_<=0.2": 0.015
+    }
+   },
+   "gs_dist": {
+    "38-52": {
+     "notas": 1696,
+     "acierto": 0.767,
+     "contorno_<=0.2": 0.054
+    },
+    "53-64": {
+     "notas": 4727,
+     "acierto": 0.811,
+     "contorno_<=0.2": 0.116
+    },
+    "65-72": {
+     "notas": 2028,
+     "acierto": 0.86,
+     "contorno_<=0.2": 0.066
+    },
+    "73-79": {
+     "notas": 264,
+     "acierto": 0.761,
+     "contorno_<=0.2": 0.144
+    }
+   },
+   "gtechs_amp": {
+    "38-52": {
+     "notas": 394,
+     "acierto": 0.792,
+     "contorno_<=0.2": 0.025
+    },
+    "53-64": {
+     "notas": 685,
+     "acierto": 0.768,
+     "contorno_<=0.2": 0.032
+    },
+    "65-72": {
+     "notas": 402,
+     "acierto": 0.746,
+     "contorno_<=0.2": 0.052
+    },
+    "73-79": {
+     "notas": 123,
+     "acierto": 0.65,
+     "contorno_<=0.2": 0.081
+    },
+    "80-92": {
+     "notas": 40,
+     "acierto": 0.6,
+     "contorno_<=0.2": 0.075
+    }
+   },
+   "gtechs_dist": {
+    "38-52": {
+     "notas": 394,
+     "acierto": 0.645,
+     "contorno_<=0.2": 0.074
+    },
+    "53-64": {
+     "notas": 685,
+     "acierto": 0.591,
+     "contorno_<=0.2": 0.121
+    },
+    "65-72": {
+     "notas": 402,
+     "acierto": 0.515,
+     "contorno_<=0.2": 0.231
+    },
+    "73-79": {
+     "notas": 123,
+     "acierto": 0.195,
+     "contorno_<=0.2": 0.52
+    },
+    "80-92": {
+     "notas": 40,
+     "acierto": 0.05,
+     "contorno_<=0.2": 0.65
+    }
+   },
+   "egset12": {
+    "38-52": {
+     "notas": 474,
+     "acierto": 0.521,
+     "contorno_<=0.2": 0.084
+    },
+    "53-64": {
+     "notas": 777,
+     "acierto": 0.771,
+     "contorno_<=0.2": 0.031
+    },
+    "65-72": {
+     "notas": 261,
+     "acierto": 0.874,
+     "contorno_<=0.2": 0.015
+    },
+    "73-79": {
+     "notas": 51,
+     "acierto": 0.824,
+     "contorno_<=0.2": 0.039
+    },
+    "80-92": {
+     "notas": 4,
+     "acierto": 0.75,
+     "contorno_<=0.2": 0.0
+    }
+   },
+   "lead_mix": {
+    "38-52": {
+     "notas": 497,
+     "acierto": 0.602,
+     "contorno_<=0.2": 0.054
+    },
+    "53-64": {
+     "notas": 1790,
+     "acierto": 0.792,
+     "contorno_<=0.2": 0.04
+    },
+    "65-72": {
+     "notas": 1246,
+     "acierto": 0.782,
+     "contorno_<=0.2": 0.077
+    },
+    "73-79": {
+     "notas": 250,
+     "acierto": 0.58,
+     "contorno_<=0.2": 0.192
+    },
+    "80-92": {
+     "notas": 40,
+     "acierto": 0.325,
+     "contorno_<=0.2": 0.25
+    }
+   }
+  },
+  "notas_rapidas_por_que_fallan": {
+   "rapidas": {
+    "notas": 4297,
+    "vecina": 0.031,
+    "acierto": 0.629,
+    "tiempo": 0.137,
+    "sin_senal": 0.102,
+    "umbral": 0.038,
+    "debil": 0.015,
+    "sin_ataque(nota sigue)": 0.023,
+    "octava": 0.026
+   },
+   "no_rapidas": {
+    "notas": 21811,
+    "acierto": 0.847,
+    "tiempo": 0.033,
+    "sin_senal": 0.032,
+    "umbral": 0.032,
+    "vecina": 0.009,
+    "debil": 0.008,
+    "octava": 0.02,
+    "sin_ataque(nota sigue)": 0.019
+   }
+  },
+  "notas_de_mas_guitarra_sola": "de 4.279 notas de más en guitarra sola: 1.072 nota que sigue sonando escrita otra vez, 858 octava abajo, 810 otras, 594 misma nota corrida 50-150 ms, 532 armónicos, 152 vecinas, 147 durante un bend o slide, 114 sin nada cerca; 1.235 las escribe solo por xl1 (que aporta 1.072 aciertos solo suyos)",
+  "notas_agudas_en_datos_de_entrenamiento_reales": {
+   "GuitarSet": {
+    "73-79": 0.022,
+    "80+": 0.0
+   },
+   "Guitar-TECHS P1/P2": {
+    "73-79": 0.115,
+    "80+": 0.016,
+    "notas": 5319
+   }
+  },
+  "notas_repetidas_que_el_modelo_junta": "en validación, de 8.089 picos de ataque dentro de una nota escrita, 1.739 son una nota repetida real; ni el ataque del modelo (AUC 0,64) ni el golpe de púa en el audio (1-8 kHz) ni la caída de la nota las separan de los falsos"
+ },
+ "descartado": {
+  "umbral_del_contorno_0.15_o_0.12": "bends: Guitar-TECHS 35/42 → 33-34/42, bends falsos en escalas 4 → 7-8, en GuitarSet 7 → 19-46; Cliffs igual (10/21)",
+  "sin_inferir_ataques": "igual (F1 0,796 = 0,796 en validación)",
+  "unir_reataques_debiles": "sube precisión y baja acierto como subir umbrales, sin mejorar los dos (validación)",
+  "confianza_aparte_para_notas_solo_de_xl1": "peor que una confianza mínima única (validación)",
+  "rescatar_notas_sin_ataque_con_nota_fuerte": "peor que una confianza mínima única (validación)"
+ },
+ "eleccion_en_validacion": {
+  "regla": "la mayor precisión en guitarra sola sin perder más de medio punto de acierto, ni en notas rápidas, respecto de e3 + xl1 con los umbrales de e3",
+  "validacion": {
+   "o0.6_f0.3_c0.35": {
+    "solo": {
+     "P": 0.7865,
+     "R": 0.8055,
+     "F": 0.7959,
+     "R_rapidas": 0.6697,
+     "n_ref": 24074,
+     "n_rapidas": 7034
+    },
+    "mezcla": {
+     "P": 0.3025,
+     "R": 0.8851,
+     "F": 0.4509,
+     "R_rapidas": 0.7163,
+     "n_ref": 4368,
+     "n_rapidas": 765
+    }
+   },
+   "o0.6_f0.3_c0.5": {
+    "solo": {
+     "P": 0.8126,
+     "R": 0.7968,
+     "F": 0.8046,
+     "R_rapidas": 0.6585,
+     "n_ref": 24074,
+     "n_rapidas": 7034
+    },
+    "mezcla": {
+     "P": 0.3417,
+     "R": 0.8791,
+     "F": 0.4921,
+     "R_rapidas": 0.7059,
+     "n_ref": 4368,
+     "n_rapidas": 765
+    }
+   },
+   "o0.6_f0.3_c0.55": {
+    "solo": {
+     "P": 0.8246,
+     "R": 0.7906,
+     "F": 0.8073,
+     "R_rapidas": 0.6491,
+     "n_ref": 24074,
+     "n_rapidas": 7034
+    },
+    "mezcla": {
+     "P": 0.3589,
+     "R": 0.8755,
+     "F": 0.5091,
+     "R_rapidas": 0.6993,
+     "n_ref": 4368,
+     "n_rapidas": 765
+    }
+   },
+   "o0.6_f0.3_c0.6": {
+    "solo": {
+     "P": 0.8387,
+     "R": 0.7825,
+     "F": 0.8096,
+     "R_rapidas": 0.6407,
+     "n_ref": 24074,
+     "n_rapidas": 7034
+    },
+    "mezcla": {
+     "P": 0.3793,
+     "R": 0.8702,
+     "F": 0.5284,
+     "R_rapidas": 0.6902,
+     "n_ref": 4368,
+     "n_rapidas": 765
+    }
+   },
+   "o0.5_f0.3_c0.35": {
+    "solo": {
+     "P": 0.7658,
+     "R": 0.8191,
+     "F": 0.7916,
+     "R_rapidas": 0.6919,
+     "n_ref": 24074,
+     "n_rapidas": 7034
+    },
+    "mezcla": {
+     "P": 0.2883,
+     "R": 0.8917,
+     "F": 0.4357,
+     "R_rapidas": 0.7307,
+     "n_ref": 4368,
+     "n_rapidas": 765
+    }
+   },
+   "o0.5_f0.3_c0.5": {
+    "solo": {
+     "P": 0.795,
+     "R": 0.8088,
+     "F": 0.8018,
+     "R_rapidas": 0.6773,
+     "n_ref": 24074,
+     "n_rapidas": 7034
+    },
+    "mezcla": {
+     "P": 0.3268,
+     "R": 0.8844,
+     "F": 0.4773,
+     "R_rapidas": 0.7163,
+     "n_ref": 4368,
+     "n_rapidas": 765
+    }
+   },
+   "e3_o0.6_f0.3_c0.35": {
+    "solo": {
+     "P": 0.8169,
+     "R": 0.7651,
+     "F": 0.7902,
+     "R_rapidas": 0.6237,
+     "n_ref": 24074,
+     "n_rapidas": 7034
+    },
+    "mezcla": {
+     "P": 0.3007,
+     "R": 0.8587,
+     "F": 0.4455,
+     "R_rapidas": 0.6928,
+     "n_ref": 4368,
+     "n_rapidas": 765
+    }
+   },
+   "o0.4_f0.3_c0.6": {
+    "solo": {
+     "P": 0.8057,
+     "R": 0.801,
+     "F": 0.8033,
+     "R_rapidas": 0.6715,
+     "n_ref": 24074,
+     "n_rapidas": 7034
+    },
+    "mezcla": {
+     "P": 0.3524,
+     "R": 0.8752,
+     "F": 0.5025,
+     "R_rapidas": 0.702,
+     "n_ref": 4368,
+     "n_rapidas": 765
+    }
+   },
+   "o0.45_f0.3_c0.55": {
+    "solo": {
+     "P": 0.7987,
+     "R": 0.8067,
+     "F": 0.8027,
+     "R_rapidas": 0.6749,
+     "n_ref": 24074,
+     "n_rapidas": 7034
+    },
+    "mezcla": {
+     "P": 0.3376,
+     "R": 0.8793,
+     "F": 0.4878,
+     "R_rapidas": 0.7059,
+     "n_ref": 4368,
+     "n_rapidas": 765
+    }
+   },
+   "o0.45_f0.3_c0.6": {
+    "solo": {
+     "P": 0.8141,
+     "R": 0.798,
+     "F": 0.8059,
+     "R_rapidas": 0.6658,
+     "n_ref": 24074,
+     "n_rapidas": 7034
+    },
+    "mezcla": {
+     "P": 0.3588,
+     "R": 0.8739,
+     "F": 0.5088,
+     "R_rapidas": 0.6967,
+     "n_ref": 4368,
+     "n_rapidas": 765
+    }
+   },
+   "o0.5_f0.3_c0.55": {
+    "solo": {
+     "P": 0.8078,
+     "R": 0.802,
+     "F": 0.8049,
+     "R_rapidas": 0.6669,
+     "n_ref": 24074,
+     "n_rapidas": 7034
+    },
+    "mezcla": {
+     "P": 0.3441,
+     "R": 0.8793,
+     "F": 0.4947,
+     "R_rapidas": 0.7085,
+     "n_ref": 4368,
+     "n_rapidas": 765
+    }
+   },
+   "o0.5_f0.3_c0.6": {
+    "solo": {
+     "P": 0.8224,
+     "R": 0.7933,
+     "F": 0.8076,
+     "R_rapidas": 0.6581,
+     "n_ref": 24074,
+     "n_rapidas": 7034
+    },
+    "mezcla": {
+     "P": 0.3652,
+     "R": 0.8739,
+     "F": 0.5151,
+     "R_rapidas": 0.698,
+     "n_ref": 4368,
+     "n_rapidas": 765
+    }
+   }
+  },
+  "elegido": {
+   "onsetThreshold": 0.5,
+   "frameThreshold": 0.3,
+   "minNoteMs": 35,
+   "gateMinConfidence": 0.55
+  }
+ },
+ "prueba": {
+  "e3_o0.6_f0.3_c0.35": {
+   "solo": {
+    "P": 0.8419,
+    "R": 0.7802,
+    "F": 0.8099,
+    "R_rapidas": 0.5875,
+    "n_ref": 22285,
+    "n_rapidas": 3714
+   },
+   "guitarset": {
+    "P": 0.8724,
+    "R": 0.8872,
+    "F": 0.8797,
+    "R_rapidas": 0.7246,
+    "n_ref": 8715,
+    "n_rapidas": 1485
+   },
+   "gs_dist": {
+    "P": 0.8206,
+    "R": 0.7543,
+    "F": 0.7861,
+    "R_rapidas": 0.5576,
+    "n_ref": 8715,
+    "n_rapidas": 1485
+   },
+   "gtechs_amp": {
+    "P": 0.8759,
+    "R": 0.7342,
+    "F": 0.7988,
+    "R_rapidas": 0.4058,
+    "n_ref": 1644,
+    "n_rapidas": 345
+   },
+   "gtechs_dist": {
+    "P": 0.6636,
+    "R": 0.4799,
+    "F": 0.557,
+    "R_rapidas": 0.2841,
+    "n_ref": 1644,
+    "n_rapidas": 345
+   },
+   "egset12": {
+    "P": 0.896,
+    "R": 0.6924,
+    "F": 0.7811,
+    "R_rapidas": 0.7407,
+    "n_ref": 1567,
+    "n_rapidas": 54
+   },
+   "mezcla": {
+    "P": 0.3763,
+    "R": 0.7201,
+    "F": 0.4943,
+    "R_rapidas": 0.4906,
+    "n_ref": 3823,
+    "n_rapidas": 583
+   },
+   "lead_mix": {
+    "P": 0.3763,
+    "R": 0.7201,
+    "F": 0.4943,
+    "R_rapidas": 0.4906,
+    "n_ref": 3823,
+    "n_rapidas": 583
+   }
+  },
+  "o0.6_f0.3_c0.35": {
+   "solo": {
+    "P": 0.8106,
+    "R": 0.822,
+    "F": 0.8163,
+    "R_rapidas": 0.6475,
+    "n_ref": 22285,
+    "n_rapidas": 3714
+   },
+   "guitarset": {
+    "P": 0.8403,
+    "R": 0.9162,
+    "F": 0.8766,
+    "R_rapidas": 0.7744,
+    "n_ref": 8715,
+    "n_rapidas": 1485
+   },
+   "gs_dist": {
+    "P": 0.7894,
+    "R": 0.8125,
+    "F": 0.8008,
+    "R_rapidas": 0.6465,
+    "n_ref": 8715,
+    "n_rapidas": 1485
+   },
+   "gtechs_amp": {
+    "P": 0.8489,
+    "R": 0.7555,
+    "F": 0.7995,
+    "R_rapidas": 0.4203,
+    "n_ref": 1644,
+    "n_rapidas": 345
+   },
+   "gtechs_dist": {
+    "P": 0.6385,
+    "R": 0.5426,
+    "F": 0.5866,
+    "R_rapidas": 0.3101,
+    "n_ref": 1644,
+    "n_rapidas": 345
+   },
+   "egset12": {
+    "P": 0.8846,
+    "R": 0.7141,
+    "F": 0.7903,
+    "R_rapidas": 0.7963,
+    "n_ref": 1567,
+    "n_rapidas": 54
+   },
+   "mezcla": {
+    "P": 0.3748,
+    "R": 0.745,
+    "F": 0.4987,
+    "R_rapidas": 0.5094,
+    "n_ref": 3823,
+    "n_rapidas": 583
+   },
+   "lead_mix": {
+    "P": 0.3748,
+    "R": 0.745,
+    "F": 0.4987,
+    "R_rapidas": 0.5094,
+    "n_ref": 3823,
+    "n_rapidas": 583
+   }
+  },
+  "o0.5_f0.3_c0.55": {
+   "solo": {
+    "P": 0.8355,
+    "R": 0.8138,
+    "F": 0.8245,
+    "R_rapidas": 0.6387,
+    "n_ref": 22285,
+    "n_rapidas": 3714
+   },
+   "guitarset": {
+    "P": 0.8445,
+    "R": 0.9122,
+    "F": 0.877,
+    "R_rapidas": 0.769,
+    "n_ref": 8715,
+    "n_rapidas": 1485
+   },
+   "gs_dist": {
+    "P": 0.8316,
+    "R": 0.8054,
+    "F": 0.8183,
+    "R_rapidas": 0.6465,
+    "n_ref": 8715,
+    "n_rapidas": 1485
+   },
+   "gtechs_amp": {
+    "P": 0.8495,
+    "R": 0.7281,
+    "F": 0.7841,
+    "R_rapidas": 0.3826,
+    "n_ref": 1644,
+    "n_rapidas": 345
+   },
+   "gtechs_dist": {
+    "P": 0.7048,
+    "R": 0.514,
+    "F": 0.5944,
+    "R_rapidas": 0.2754,
+    "n_ref": 1644,
+    "n_rapidas": 345
+   },
+   "egset12": {
+    "P": 0.9035,
+    "R": 0.7173,
+    "F": 0.7997,
+    "R_rapidas": 0.7963,
+    "n_ref": 1567,
+    "n_rapidas": 54
+   },
+   "mezcla": {
+    "P": 0.4359,
+    "R": 0.7264,
+    "F": 0.5449,
+    "R_rapidas": 0.4631,
+    "n_ref": 3823,
+    "n_rapidas": 583
+   },
+   "lead_mix": {
+    "P": 0.4359,
+    "R": 0.7264,
+    "F": 0.5449,
+    "R_rapidas": 0.4631,
+    "n_ref": 3823,
+    "n_rapidas": 583
+   }
+  }
+ },
+ "bends_cliffs": "con los umbrales nuevos igual: 10 de 21 de la tablatura, 1 inventado de 22, 0 en 10 notas sin bend"
+}
