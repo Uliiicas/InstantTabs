@@ -21,12 +21,19 @@ de la combinación.
 Desde el 2026-12-26 viene en el repositorio `instanttabs_notes_companion.onnx` (1,2 MB, sha256
 `ea629c0f…2d0d`): el modelo xl1, Basic Pitch 0.4.0 con un refinador residual más grande (64 canales)
 entrenado en la Mac de Ulises con el mismo audio que e3 (sintético propio, GuitarSet y Guitar-TECHS)
-más mezclas de una guitarra principal con otra de acompañamiento armadas con esas mismas tomas. No trae
-`.json`, así que la combinación usa los umbrales de e3. Solo, xl1 calla notas de guitarra sola; junto a e3
+más mezclas de una guitarra principal con otra de acompañamiento armadas con esas mismas tomas. Solo, xl1
+calla notas de guitarra sola; junto a e3
 encuentra más de las notas tocadas en los cuatro temas del examen real (Mr. Tabs 0,703 → 0,762, Guthrie
 0,621 → 0,639, Gravity 0,923 → 0,940, Cliffs en vivo 0,775 → 0,830) y escribe algunas de más (precisión
 0,612 → 0,603, 0,724 → 0,671, 0,751 → 0,722, 0,684 → 0,633). El análisis de notas tarda de 30 a 60 % más.
-Para no usarlo: `INSTANTTABS_NOTES_COMPANION=` (vacío). Misma licencia que el modelo principal (ver `NOTICE`).
+Desde el 2026-12-26 trae `instanttabs_notes_companion.json` con los umbrales de la combinación (ataque 0,5,
+nota 0,3, 35 ms, confianza mínima 0,5), elegidos en validación con la regla «la mayor precisión sin perder
+notas tocadas, ni rápidas ni con banda» sobre las notas finales del motor. En prueba (26.108 notas), frente a
+la combinación con los umbrales de e3: guitarra sola precisión 0,811 → 0,827 y acierto 0,812 → 0,821; con
+banda precisión 0,375 → 0,418 con el mismo acierto (ese cambio incluye el arreglo de slides del mismo día).
+Una confianza de 0,55 recortaba más notas de más, pero en el examen real perdía de 1,4 a 5 puntos de notas
+tocadas. Para no usarlo: `INSTANTTABS_NOTES_COMPANION=` (vacío); sin él vuelven los umbrales de e3. Misma
+licencia que el modelo principal (ver `NOTICE`).
 
 ## Modelo de mano (modo audiovisual)
 
