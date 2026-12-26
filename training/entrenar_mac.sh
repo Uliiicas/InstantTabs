@@ -14,10 +14,11 @@
 #            (7:1,8:1.5,9:1,10:1.5,11:3), INIT y MAESTRO (un refinador .onnx/.pt para seguir desde ahí y no olvidar lo
 #            que sabe), DESTILAR (peso de la distancia al maestro). SOLOS=1 suma los solos rápidos y agudos
 #            (niveles 13 y 14, itrain/solos: ≈2,8 GB de descargas y ≈11 GB más de rasgos).
-# Para afinar e3 con los solos rápidos (modelo e4):
-#   SOLOS=1 NOMBRE=e4 ARCH=refiner CH=48 LR=5e-4 PASOS=8000 INIT=../engine/models/instanttabs_notes.onnx \
-#   MAESTRO=../engine/models/instanttabs_notes.onnx DESTILAR=0.5 PESOS_REALES=7:1,8:1.5,9:1,10:2,13:3,14:1.5 \
+# Para afinar e3 con los solos rápidos (modelo e4; la etapa final usa LR/3, o sea 3e-4 como el ensayo de 700 pasos):
+#   SOLOS=1 NOMBRE=e4 ARCH=refiner CH=48 LR=9e-4 PASOS=4000 INIT=../engine/models/instanttabs_notes.onnx \
+#   MAESTRO=../engine/models/instanttabs_notes.onnx DESTILAR=0.5 PESOS_REALES=7:1,8:1.5,9:1,10:2,11:0,13:3,14:1.5 \
 #   bash training/entrenar_mac.sh
+# La comparación del final mide el modelo solo; la combinación con xl1 (la que corre la app) se calibra aparte.
 # Espacio que ocupa $DATOS en el pico: ≈22 GB con COPIAS=1 (≈9 GB más por cada copia extra). El chequeo
 # descuenta lo que ya está en $DATOS y exige 10 GB libres de margen. Los .zip se borran al convertirlos y el
 # audio de entrenamiento de cada nivel apenas se extraen sus rasgos. Si se corta, se vuelve a correr igual:
