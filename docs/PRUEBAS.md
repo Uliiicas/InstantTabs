@@ -234,7 +234,7 @@ Son las cifras finales, con la red del mástil afinada que se describe más abaj
 
   | Cuadros con mástil | Antes | Ahora |
   |---|---|---|
-  | Primer 1,3 s del tramo | 88,6 % | 90,7 % |
+  | Primeros 1,3 s del tramo | 88,6 % | 90,7 % |
   | Resto del tramo | 90,5 % | 92,4 % |
 
   Contra la lectura del video entero, 22 de esos 12.885 cuadros quedan corridos medio traste o más (antes 11 de 12.611); 14 son de un mismo momento de un video. La red del mástil trabaja el doble, así que la parte de video tarda más.
