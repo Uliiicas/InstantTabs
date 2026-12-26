@@ -27,6 +27,7 @@ Q = 2.0 ** (-1.0 / 12.0)
 MIN_AREA = 0.0015   # fracción mínima de la máscara que tiene que ocupar el diapasón
 RIVAL_AREA, RIVAL_LEAD = 0.12, 1.5   # tamaño (contra la mayor) y ventaja en trastes para preferir otra mancha
 GAP_RATIO = 0.17, 1.4   # largo de un hueco sobre el ancho del mástil: de 0,25 (traste 20) a 0,85 (traste 1) de frente
+STEP_RATIO = 0.7, 1.045   # un hueco contra el anterior, hacia el cuerpo: 0,94 de frente y 0,78 con la cámara cerca del clavijero
 CELL_W, CELL_H = 16, 64   # columnas por hueco y filas de la tira normalizada (2 anchos de mástil)
 
 
@@ -347,11 +348,11 @@ def fit_combs(tp: np.ndarray, sp: np.ndarray, s: Strip) -> dict[int, Comb]:
             t = _teeth(sol)
             d = np.diff(t, axis=1)
             ratio = np.abs(d[:, 1:] / np.where(d[:, :-1] == 0, np.nan, d[:, :-1]))
-        # dos huecos vecinos miden casi lo mismo (0,94 de frente; la perspectiva lo corre un poco)
+        # dos huecos vecinos miden parecido
         view = (t[:, 1:-1] > lo) & (t[:, 1:-1] < hi) & np.isfinite(ratio)
         rmin = np.where(view, ratio, np.inf).min(1)
         rmax = np.where(view, ratio, -np.inf).max(1)
-        sol = sol[(rmin > 0.86) & (rmax < 1.045) & np.isfinite(rmin)]
+        sol = sol[(rmin > STEP_RATIO[0]) & (rmax < STEP_RATIO[1]) & np.isfinite(rmin)]
         if not len(sol):
             continue
         if len(sol) > 6000:

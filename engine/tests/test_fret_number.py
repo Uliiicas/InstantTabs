@@ -116,6 +116,17 @@ def test_el_peine_ubica_los_trastes_y_cuenta_los_tapados(body_left, hide):
     assert comb.error < 0.08
 
 
+@pytest.mark.parametrize("near, far", [(1.5, 0.75), (2.0, 0.65)])
+def test_el_peine_aguanta_la_camara_pegada_al_clavijero(near, far):
+    x0, x1, half = 0.16, 0.66, 0.052 * W / 0.5
+    cam = nm.homography(np.array([[x0, -1], [x1, -1], [x0, 1], [x1, 1]], float),
+                        np.array([[0, H / 2 - near * half], [W, H / 2 - far * half], [0, H / 2 + near * half], [W, H / 2 + far * half]]))
+    kf = fn.fill(fn.KeyFrame(0.0), masks(cam))
+    frets = np.arange(4, 18)
+    j = fc.j_of(kf.combs[1].abc, kf.strip.along(nm.apply(cam, [[nm.fret_x(f), 0.0] for f in frets])))
+    assert np.allclose(j - frets, np.round(np.median(j - frets)), atol=0.12)
+
+
 def test_elige_la_mancha_que_parece_un_mastil_y_no_la_mas_grande():
     H_ = camera(-0.5, 1.5, dy=90)
     m = masks(H_)

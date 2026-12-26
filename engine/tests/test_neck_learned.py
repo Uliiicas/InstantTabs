@@ -2,6 +2,7 @@
 import math
 
 import numpy as np
+import pytest
 
 from instanttabs import neck_learned as nl
 from instanttabs import neck_model as nm
@@ -62,3 +63,31 @@ def test_homography_maps_frets():
     p = nm.apply(H, [[nm.fret_x(12), 0.0]])[0]
     assert abs(p[0] - (60 + 900 * nm.fret_x(12))) < 6
     assert abs(p[1] - 200) < 6
+
+
+@pytest.mark.parametrize("length, seen", [(520, True), (110, False)])
+def test_un_mastil_demasiado_chico_no_cuenta(monkeypatch, length, seen):
+    """Ahí no se distinguen los dedos, y casi siempre es otra cosa con rayas parejas."""
+    cv2 = pytest.importorskip("cv2")
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    cv2.rectangle(frame, (400, 300), (400 + length, 300 + length // 12), (255, 0, 0), -1)
+    perfect = lambda rgb: cv2.resize(rgb, (nl.SIZE, nl.SIZE), interpolation=cv2.INTER_AREA).astype(np.float32) / 255  # noqa: E731
+    monkeypatch.setattr(nl, "_run_square", perfect)
+    out = nl.segment_zoom(frame)
+    assert (out is not None) == seen
+    if seen:
+        prob, k, x0, y0 = out
+        ys, xs = np.nonzero(prob[..., 0] > 0.5)
+        assert abs(xs.min() / k + x0 - 400) < 4 and abs(xs.max() / k + x0 - 400 - length) < 4
+
+
+def test_usa_la_version_nueva_del_modelo_si_estan_las_dos(monkeypatch, tmp_path):
+    """Quien ya tenía la app conserva ``neck_seg.onnx``, que bajó ``iniciar.sh``."""
+    monkeypatch.delenv("INSTANTTABS_NECK_MODEL", raising=False)
+    monkeypatch.setattr(nl, "__file__", str(tmp_path / "instanttabs" / "neck_learned.py"))
+    (tmp_path / "models").mkdir()
+    assert nl.model_path() is None
+    (tmp_path / "models" / "neck_seg.onnx").touch()
+    assert nl.model_path().name == "neck_seg.onnx"
+    (tmp_path / "models" / "instanttabs_neck.onnx").touch()
+    assert nl.model_path().name == "instanttabs_neck.onnx"

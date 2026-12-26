@@ -1,4 +1,4 @@
-"""Mástil con un modelo aprendido (``engine/models/neck_seg.onnx``).
+"""Mástil con un modelo aprendido (``engine/models/instanttabs_neck.onnx``).
 
 La red (U-Net con ResNet-18, ver ``training/neck``) segmenta en cada cuadro el diapasón, los
 trastes y la cejuela. Entrenada con el dataset «guitar-3» (b101, Roboflow Universe,
@@ -34,13 +34,14 @@ _SESSION_PATH: Path | None = None
 
 def model_path() -> Path | None:
     """``INSTANTTABS_NECK_MODEL`` (``none`` lo apaga y vuelve al detector OpenCV), luego
-    ``engine/models/neck_seg.onnx``."""
+    ``engine/models/instanttabs_neck.onnx``. ``neck_seg.onnx`` es la versión anterior, que
+    ``iniciar.sh`` bajaba de un Release y puede seguir en la carpeta."""
     env = os.environ.get("INSTANTTABS_NECK_MODEL")
     if env:
         p = Path(env)
         return p if env.lower() != "none" and p.is_file() else None
-    p = Path(__file__).resolve().parent.parent / "models" / "neck_seg.onnx"
-    return p if p.is_file() else None
+    folder = Path(__file__).resolve().parent.parent / "models"
+    return next((p for p in (folder / "instanttabs_neck.onnx", folder / "neck_seg.onnx") if p.is_file()), None)
 
 
 def available() -> bool:
@@ -60,6 +61,10 @@ def _session():
     return _SESSION
 
 
+def _sigmoid(x: np.ndarray) -> np.ndarray:
+    return 1 / (1 + np.exp(-np.clip(x, -30, 30)))
+
+
 def _run(rgb: np.ndarray) -> np.ndarray:
     import cv2
 
@@ -68,8 +73,7 @@ def _run(rgb: np.ndarray) -> np.ndarray:
     x = x.astype(np.float32) / 255
     sess = _session()
     out = sess.run(None, {sess.get_inputs()[0].name: x.transpose(2, 0, 1)[None]})[0][0]
-    prob = 1 / (1 + np.exp(-out))
-    return cv2.resize(prob.transpose(1, 2, 0), (w, h), interpolation=cv2.INTER_LINEAR)
+    return cv2.resize(_sigmoid(out).transpose(1, 2, 0), (w, h), interpolation=cv2.INTER_LINEAR)
 
 
 # Recortes (x0, y0, x1, y1) para planos generales, donde el mástil ocupa poco del cuadro.
@@ -97,7 +101,7 @@ def _run_square(rgb: np.ndarray) -> np.ndarray:
     x = cv2.resize(rgb, (SIZE, SIZE), interpolation=cv2.INTER_AREA if min(rgb.shape[:2]) > SIZE else cv2.INTER_CUBIC)
     sess = _session()
     out = sess.run(None, {sess.get_inputs()[0].name: (x.astype(np.float32) / 255).transpose(2, 0, 1)[None]})[0][0]
-    return (1 / (1 + np.exp(-out))).transpose(1, 2, 0)
+    return _sigmoid(out).transpose(1, 2, 0)
 
 
 def _neck_box(prob: np.ndarray, box: tuple, w: int, h: int, grow: float = 1.35):
@@ -120,10 +124,15 @@ def _neck_box(prob: np.ndarray, box: tuple, w: int, h: int, grow: float = 1.35):
     return out, len(pts) / k ** 2 / (h * w)
 
 
+# Fracción mínima del cuadro que ocupa el diapasón. Más chico no deja distinguir los dedos (unos 6 px
+# cada uno en un video de 1080p) y suele ser otra cosa con rayas parejas.
+MIN_NECK = 0.003
+
+
 def segment_zoom(rgb: np.ndarray):
     """Dos pasadas: el cuadro entero dice dónde está el mástil y un recorte ampliado a su alrededor
     da los trastes con más detalle. Devuelve (máscara, escala, x0, y0): el píxel ``p`` del cuadro
-    está en ``escala·(p − (x0, y0))`` de la máscara. ``None`` si no hay mástil."""
+    está en ``escala·(p − (x0, y0))`` de la máscara. ``None`` si no hay mástil o se ve demasiado chico."""
     import cv2
 
     h, w = rgb.shape[:2]
@@ -142,6 +151,8 @@ def segment_zoom(rgb: np.ndarray):
     if (z[2] - z[0]) * (z[3] - z[1]) < 0.8 * (box[2] - box[0]) * (box[3] - box[1]):
         prob, box = _run_square(rgb[z[1]:z[3], z[0]:z[2]]), z
     bw, bh = box[2] - box[0], box[3] - box[1]
+    if (prob[..., 0] > 0.5).mean() * bw * bh < MIN_NECK * w * h:
+        return None
     k = max(min(1.0, 900 / max(bw, bh)), 640 / max(bw, bh))
     return cv2.resize(prob, (int(bw * k), int(bh * k)), interpolation=cv2.INTER_LINEAR), k, box[0], box[1]
 
