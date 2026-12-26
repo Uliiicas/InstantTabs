@@ -21,9 +21,9 @@ def test_aparta_notas_que_el_companero_no_marca():
     assert [n.midi for n in keep] == [64] and [n.midi for n in drop] == [48]
 
 
-def test_parametro_por_defecto_auto():
-    assert pipeline.normalize_params({})["ignoreAccompaniment"] == "auto"
-    assert pipeline.normalize_params({"ignoreAccompaniment": False})["ignoreAccompaniment"] is False
+def test_parametro_por_defecto_apagado():
+    assert pipeline.normalize_params({})["ignoreAccompaniment"] is False
+    assert pipeline.normalize_params({"ignoreAccompaniment": "auto"})["ignoreAccompaniment"] == "auto"
     assert pipeline.normalize_params({"ignoreAccompaniment": True})["ignoreAccompaniment"] is True
 
 

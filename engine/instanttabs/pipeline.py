@@ -28,9 +28,10 @@ DEFAULT_PARAMS = {
     "frameThreshold": None,
     "useStem": False,        # usar pista de guitarra separada si existe
     "ignoreRepeats": True,   # apartar ecos de delay, repeticiones de looper y armónicos
-    # apartar la guitarra de acompañamiento (necesita el modelo compañero): "auto" solo donde se nota otra
-    # guitarra, True siempre, False nunca
-    "ignoreAccompaniment": "auto",
+    # apartar la guitarra de acompañamiento (necesita el modelo compañero): False nunca (por defecto), True
+    # siempre, "auto" solo donde se nota otra guitarra. En el examen real «auto» tomaba por acompañamiento
+    # los acordes de la propia guitarra (Gravity: acierto 0,94 → 0,85), así que va apagado.
+    "ignoreAccompaniment": False,
 }
 
 
@@ -79,7 +80,7 @@ def normalize_params(p: dict | None) -> dict:
     out["useStem"] = bool(out["useStem"])
     out["ignoreRepeats"] = bool(out["ignoreRepeats"])
     acc = out["ignoreAccompaniment"]
-    out["ignoreAccompaniment"] = "auto" if acc in ("auto", None) else bool(acc)
+    out["ignoreAccompaniment"] = "auto" if acc == "auto" else bool(acc)
     return out
 
 

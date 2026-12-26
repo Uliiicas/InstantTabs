@@ -25,13 +25,17 @@ from .media import ffmpeg_bin
 MODEL = "htdemucs_6s"
 
 
+SHIFTS = 5
+
+
 def shifts() -> int:
-    """Pasadas de Demucs con el audio corrido al azar, promediadas («shift trick»): más lento, quizá
-    una guitarra separada más limpia. INSTANTTABS_DEMUCS_SHIFTS (1 = una pasada, como siempre)."""
+    """Pasadas de Demucs con el audio corrido al azar, promediadas («shift trick»). Con 5 pasadas, en
+    los 4 temas del examen el F1 de notas quedó igual o un poco mejor (0 a +0,7 puntos) y separar tarda
+    unas 5 veces más (1 a 5 min por tema con mps). INSTANTTABS_DEMUCS_SHIFTS=1 vuelve a una pasada."""
     try:
-        n = int(os.environ.get("INSTANTTABS_DEMUCS_SHIFTS", "1"))
+        n = int(os.environ.get("INSTANTTABS_DEMUCS_SHIFTS", str(SHIFTS)))
     except ValueError:
-        n = 1
+        n = SHIFTS
     return max(1, min(20, n))
 
 
@@ -75,7 +79,8 @@ def separate_guitar(src: Path, out_dir: Path, start: float, end: float | None,
         cmd += ["-t", f"{end - start:.6f}"]
     cmd += ["-vn", "-ac", "2", "-ar", "44100", str(wav)]
     subprocess.run(cmd, check=True)
-    progress("separate", 0.05, "Separando guitarra con Demucs (en CPU puede tardar varios minutos)")
+    progress("separate", 0.05, f"Separando guitarra con Demucs ({shifts()} pasadas; en CPU puede tardar bastante)"
+             if shifts() > 1 else "Separando guitarra con Demucs (en CPU puede tardar varios minutos)")
     proc = subprocess.Popen(demucs_command(wav, out_dir), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     assert proc.stdout is not None
     for line in proc.stdout:

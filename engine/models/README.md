@@ -12,9 +12,10 @@ Para volver a Basic Pitch original, borra o renombra estos dos archivos. Para us
 
 Si existe `instanttabs_notes_companion.onnx` (o la variable `INSTANTTABS_NOTES_COMPANION`), el motor
 corre los dos modelos y se queda con la activación más alta de cada nota; su salida también permite
-apartar la guitarra de acompañamiento (parámetro `ignoreAccompaniment`). Por defecto (`"auto"`) solo
-se aparta donde el compañero deja sin marcar más del 20 % de las notas cercanas, que es cuando suena
-otra guitarra; `true` aparta siempre y `false` nunca. Si trae un `.json` al lado, sus umbrales son los
+apartar la guitarra de acompañamiento (parámetro `ignoreAccompaniment`, apagado por defecto). Con
+`"auto"` solo se aparta donde el compañero deja sin marcar más del 20 % de las notas cercanas; `true`
+aparta siempre. Va apagado porque el compañero también toma por acompañamiento los acordes de la
+propia guitarra (en «Gravity», que alterna acordes y solo, se perdían 9 de cada 100 notas). Si trae un `.json` al lado, sus umbrales son los
 de la combinación. Hoy no viene en el repositorio (xl1 está solo en la Mac de Ulises).
 
 ## Modelo de mano (modo audiovisual)
