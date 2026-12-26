@@ -81,7 +81,7 @@ def test_umbrales_de_la_combinacion(monkeypatch):
     monkeypatch.delenv("INSTANTTABS_NOTES_COMPANION", raising=False)
     monkeypatch.delenv("INSTANTTABS_NOTES_MODEL", raising=False)
     cfg = transcribe.model_config()
-    assert cfg["onsetThreshold"] == 0.5 and cfg["gateMinConfidence"] == 0.55
+    assert cfg["onsetThreshold"] == 0.5 and cfg["gateMinConfidence"] == 0.5
     assert cfg["frameThreshold"] == 0.3 and cfg["minNoteMs"] == 35
     monkeypatch.setenv("INSTANTTABS_NOTES_COMPANION", "")
     solo = transcribe.model_config()

@@ -521,6 +521,14 @@ def _contour_bends(events: list[dict], track, strength=None) -> list[dict]:
     return out
 
 
+# Slides armados con notas cortas que suben: las notas de paso de un slide duran muy poco (la mano pasa por cada
+# traste en unos 20 a 50 ms), mucho menos que las notas de una corrida rápida pulsada o ligada (a 16 notas por
+# segundo, ~60 ms cada una). Antes se fundía cualquier cadena de notas de menos de 0,12 s y se perdían notas de las
+# escalas rápidas (Guthrie: 4/10, 4/12, 4/13 quedaba como un 4/13 con slide).
+SLIDE_PASS_MAX_DUR = 0.05   # s: más larga, es una nota de la corrida y no de paso
+SLIDE_MAX_ONSET = 0.35      # sin notas de paso, la nota de llegada no puede tener ataque propio
+
+
 def detect_techniques(events: list[dict], onset_strength=None, contour_track=None) -> list[dict]:
     """Bends, vibrato, slides y ligados con evidencia en la curva y el ataque.
 
@@ -543,19 +551,44 @@ def detect_techniques(events: list[dict], onset_strength=None, contour_track=Non
         out.append(e)
     events = out
 
-    # 1b) Slides: notas de paso muy cortas que suben por semitonos hasta una nota → una
-    #     sola nota con slide de entrada que empieza donde empezó el deslizamiento.
+    # 1b) Slides: notas de paso muy cortas, sin ataque propio, que suben por semitonos hasta una nota → una
+    #     sola nota con slide de entrada que empieza donde empezó el deslizamiento. Si el contorno muestra la
+    #     cuerda subiendo de forma continua, la cadena también se junta: es un bend partido, y lo lee 2c.
+    tune = _tuning(events, contour_track) if contour_track is not None else 0.0
+
+    def climbs(chain: list[dict]) -> bool:
+        if contour_track is None:
+            return False
+        first, target = chain[0], chain[-1]
+        pos, times = contour_track(first["t"], target["t"] + target["dur"] + CB_LOOKAHEAD, first["midi"], 0, 3)
+        onset = (lambda k, up: strength(float(times[k]), first["midi"] + up)) if onset_strength else None
+        c = _climb(pos, tune, onset, CB_MIN_BASE_SLIDE)
+        return c is not None and int(np.clip(round(c.top), 1, 3)) == target["midi"] - first["midi"]
+
+    def link(a: dict, b: dict) -> bool:
+        return (a["dur"] < 0.12 and 1 <= b["midi"] - a["midi"] <= 2
+                and -0.03 <= b["t"] - a["t"] <= a["dur"] + 0.03)
+
     out = []
     i = 0
     while i < len(events):
         j = i
-        while (j + 1 < len(events) and events[j]["dur"] < 0.12
-               and 1 <= events[j + 1]["midi"] - events[j]["midi"] <= 2
-               and -0.03 <= events[j + 1]["t"] - events[j]["t"] <= events[j]["dur"] + 0.03):
+        while j + 1 < len(events) and link(events[j], events[j + 1]):
             j += 1
         chain = events[i: j + 1]
         outside = [x for x in events if all(x is not c for c in chain)]
-        if j > i and all(is_alone(c, outside + [c]) for c in chain):
+        alone = j > i and all(is_alone(c, outside + [c]) for c in chain)
+        if not (alone and climbs(chain)):
+            # slide: las notas de paso duran como mucho SLIDE_PASS_MAX_DUR (una más larga es una nota pulsada o
+            # ligada de una corrida: ahí termina la cadena) y, si no hay notas de paso, la de llegada no se pulsa
+            j = i
+            while j + 1 < len(events) and link(events[j], events[j + 1]) and (j == i or events[j]["dur"] < SLIDE_PASS_MAX_DUR):
+                j += 1
+            chain = events[i: j + 1]
+            outside = [x for x in events if all(x is not c for c in chain)]
+            passing = j - i >= 2 or (j > i and strength(events[j]["t"], events[j]["midi"]) < SLIDE_MAX_ONSET)
+            alone = j > i and passing and all(is_alone(c, outside + [c]) for c in chain)
+        if alone:
             target = events[j]
             first = events[i]
             target["dur"] = round(target["t"] + target["dur"] - first["t"], 4)
