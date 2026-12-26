@@ -10,6 +10,14 @@
 # Variables: DATOS, MODELOS, PASOS (20000), LOTE (32), COPIAS (1), SINT (120 clips sintéticos por nivel),
 #            HOP (2.0 s entre ventanas), VENV (.venv), SIN_DESCARGA=1 (no bajar nada: usar lo que ya está),
 #            SIN_PIP=1 (no instalar paquetes), DESDE_PARCIAL=<pasos> (retomar desde head_parcial.pt).
+#            Qué se entrena: NOMBRE (xl1), ARCH (refiner_xl), CH (64), LR (2e-3), PESOS_REALES
+#            (7:1,8:1.5,9:1,10:1.5,11:3), INIT y MAESTRO (un refinador .onnx/.pt para seguir desde ahí y no olvidar lo
+#            que sabe), DESTILAR (peso de la distancia al maestro). SOLOS=1 suma los solos rápidos y agudos
+#            (niveles 13 y 14, itrain/solos: ≈2,8 GB de descargas y ≈11 GB más de rasgos).
+# Para afinar e3 con los solos rápidos (modelo e4):
+#   SOLOS=1 NOMBRE=e4 ARCH=refiner CH=48 LR=5e-4 PASOS=8000 INIT=../engine/models/instanttabs_notes.onnx \
+#   MAESTRO=../engine/models/instanttabs_notes.onnx DESTILAR=0.5 PESOS_REALES=7:1,8:1.5,9:1,10:2,13:3,14:1.5 \
+#   bash training/entrenar_mac.sh
 # Espacio que ocupa $DATOS en el pico: ≈22 GB con COPIAS=1 (≈9 GB más por cada copia extra). El chequeo
 # descuenta lo que ya está en $DATOS y exige 10 GB libres de margen. Los .zip se borran al convertirlos y el
 # audio de entrenamiento de cada nivel apenas se extraen sus rasgos. Si se corta, se vuelve a correr igual:
@@ -23,11 +31,18 @@ LOTE=${LOTE:-32}
 COPIAS=${COPIAS:-1}
 SINT=${SINT:-120}
 HOP=${HOP:-2.0}
+NOMBRE=${NOMBRE:-xl1}
+ARCH=${ARCH:-refiner_xl}
+CH=${CH:-64}
+LR=${LR:-2e-3}
+PESOS_REALES=${PESOS_REALES:-7:1,8:1.5,9:1,10:1.5,11:3}
+SOLOS=${SOLOS:-}
 DL=$DATOS/descargas
 mkdir -p "$DL" "$MODELOS"
 
 VENV=${VENV:-.venv}
-pico=$((22 + 9 * (COPIAS - 1)))
+mas_solos=0; [ -z "$SOLOS" ] || mas_solos=15   # descargas de los solos + su audio + sus rasgos
+pico=$((22 + 9 * (COPIAS - 1) + mas_solos))
 ya=$(du -sk "$DATOS" 2>/dev/null | awk '{printf "%d", $1/1048576}')
 libre=$(df -k "$DATOS" | awk 'NR==2{printf "%d", $4/1048576}')
 falta=$((pico + 10 - ${ya:-0}))
@@ -114,15 +129,31 @@ if [ ! -f "$D/.convertidos" ]; then
   rm -rf "$DL/gs" "$DL/gtechs" "$DL/gt12" "$DL/gt3" "$DL/egset"   # ya convertidos: libera ≈3,3 GB
 fi
 
+# 3b) solos rápidos y agudos (niveles 13 y 14; ver itrain/solos/README.md)
+if [ -n "$SOLOS" ] && [ ! -f "$D/.solos" ]; then
+  python -m itrain.solos.build bajar "$DL/solos"
+  python -m itrain.solos.build armar "$DL/solos" "$D" --horas 4.5 --procesos 4
+  python -m itrain.solos.build resumen "$D"
+  touch "$D/.solos"
+  rm -rf "$DL/solos"   # ya armados: libera ≈2,8 GB
+fi
+NIVELES="$(seq 0 11)${SOLOS:+ 13 14}"
+if [ -n "$SOLOS" ]; then   # para calibrar y comparar: guitarristas que no entran en el entrenamiento
+  for f in sg_frases impro_rapida; do
+    [ -d "$D/val_real/$f" ] || cp -R "$D/val/$f" "$D/val_real/$f"
+    mkdir -p "$D/val_solos"; [ -d "$D/val_solos/$f" ] || cp -R "$D/val/$f" "$D/val_solos/$f"
+  done
+fi
+
 # 4) rasgos (frontal fijo de Basic Pitch)
 # nivel por nivel; el audio de entrenamiento de cada nivel se borra apenas tiene sus rasgos
 # (validación y prueba se quedan para calibrar y medir)
-dir_nivel() { case $1 in 7) echo guitarset;; 8) echo gs_elec;; 9) echo gtechs_amp;; 10) echo gtechs_elec;; 11) echo lead_mix;; *) echo "nivel$1";; esac; }
+dir_nivel() { case $1 in 7) echo guitarset;; 8) echo gs_elec;; 9) echo gtechs_amp;; 10) echo gtechs_elec;; 11) echo lead_mix;; 13) echo sg_frases;; 14) echo impro_rapida;; *) echo "nivel$1";; esac; }
 mkdir -p "$D/feat_val" "$D/feat_train"
-for lv in $(seq 0 11); do
+for lv in $NIVELES; do
   [ -f "$D/feat_val/.listo$lv" ] || { python -m itrain.features "$D/val" "$D/feat_val" --work "$D/work" --hop "$HOP" --levels "$lv" && touch "$D/feat_val/.listo$lv"; }
 done
-for lv in $(seq 0 11); do
+for lv in $NIVELES; do
   if [ ! -f "$D/feat_train/.listo$lv" ]; then
     python -m itrain.features "$D/train" "$D/feat_train" --work "$D/work" --hop "$HOP" --levels "$lv" && touch "$D/feat_train/.listo$lv"
   fi
@@ -133,15 +164,17 @@ rm -rf "$D/limpios/gs_pickup_train" "$D/limpios/gtechs_di_train"
 # 5) entrenamiento (refinador XL; 70 % de cada lote es audio real, la guitarra principal pesa más)
 # Guarda $OUT/reanudar.pt cada 500 pasos: si se corta, el mismo comando sigue desde ahí.
 # Para retomar una corrida vieja que solo dejó head_parcial.pt: DESDE_PARCIAL=<pasos hechos> (p. ej. 4000).
-OUT=$MODELOS/xl1
+OUT=$MODELOS/$NOMBRE
 if [ ! -f "$OUT/train_log.json" ]; then
   extra=()
+  [ -z "${INIT:-}" ] || extra+=(--init "$INIT")
+  [ -z "${MAESTRO:-}" ] || extra+=(--maestro "$MAESTRO" --destilar "${DESTILAR:-0.5}")
   if [ -n "${DESDE_PARCIAL:-}" ] && [ ! -f "$OUT/reanudar.pt" ]; then
-    extra=(--desde-parcial "$OUT/head_parcial.pt" --paso "$DESDE_PARCIAL")
+    extra+=(--desde-parcial "$OUT/head_parcial.pt" --paso "$DESDE_PARCIAL")
   fi
-  python -m itrain.train "$D/feat_train" "$D/feat_val" --work "$D/work" --out "$OUT" --arch refiner_xl --ch 64 \
-    --steps 0 --final-steps "$PASOS" --lr 2e-3 --batch "$LOTE" --real-frac 0.7 \
-    --real-weights 7:1,8:1.5,9:1,10:1.5,11:3 --schedule mezcla --device auto --save-every 500 ${extra[@]+"${extra[@]}"} \
+  python -m itrain.train "$D/feat_train" "$D/feat_val" --work "$D/work" --out "$OUT" --arch "$ARCH" --ch "$CH" \
+    --steps 0 --final-steps "$PASOS" --lr "$LR" --batch "$LOTE" --real-frac 0.7 \
+    --real-weights "$PESOS_REALES" --schedule mezcla --device auto --save-every 500 ${extra[@]+"${extra[@]}"} \
     | tee -a "$OUT.log"
 fi
 
@@ -151,16 +184,22 @@ python - "$OUT" "$D" <<'PY'
 import json, subprocess, sys
 out, d = sys.argv[1], sys.argv[2]
 best = json.load(open(f"{out}/calibracion.json"))["mejor"]
+import os
+name = os.path.basename(out.rstrip("/"))
 runs = {"e3": ("../engine/models/instanttabs_notes.onnx", 0.6, 0.3, 35, 0.35),
-        "xl1": (f"{out}/instanttabs_notes.onnx", best["onset"], best["frame"], best["min_note_ms"], best["min_conf"]),
-        "xl1_umbrales_e3": (f"{out}/instanttabs_notes.onnx", 0.6, 0.3, 35, 0.35)}
+        name: (f"{out}/instanttabs_notes.onnx", best["onset"], best["frame"], best["min_note_ms"], best["min_conf"]),
+        f"{name}_umbrales_e3": (f"{out}/instanttabs_notes.onnx", 0.6, 0.3, 35, 0.35)}
+roots = {"prueba": f"{d}/test"}
+if os.path.isdir(f"{d}/val_solos"):
+    roots["solos_val"] = f"{d}/val_solos"   # guitarristas fuera del entrenamiento (niveles 13 y 14)
 res = {}
 for k, (m, o, f, ms, mc) in runs.items():
-    js = f"{out}/prueba_{k}.json"
-    subprocess.run([sys.executable, "-m", "itrain.evaluate", f"{d}/test", "--model", m, "--onset", str(o), "--frame", str(f),
-                    "--min-note-ms", str(ms), "--min-conf", str(mc), "--out", js], check=True, stdout=subprocess.DEVNULL)
-    res[k] = json.load(open(js))
-json.dump({"umbrales_xl1": best, "resultados": res}, open(f"{out}/comparacion.json", "w"), indent=1, ensure_ascii=False)
+    for rk, root in roots.items():
+        js = f"{out}/{rk}_{k}.json"
+        subprocess.run([sys.executable, "-m", "itrain.evaluate", root, "--model", m, "--onset", str(o), "--frame", str(f),
+                        "--min-note-ms", str(ms), "--min-conf", str(mc), "--out", js], check=True, stdout=subprocess.DEVNULL)
+        res[f"{k}|{rk}"] = json.load(open(js))
+json.dump({f"umbrales_{name}": best, "resultados": res}, open(f"{out}/comparacion.json", "w"), indent=1, ensure_ascii=False)
 for k, r in res.items():
     print(k.ljust(16), "  ".join(f"{s}: {v['f1']:.3f} ({v['precision']:.2f}/{v['recall']:.2f})" for s, v in r.items()))
 PY
