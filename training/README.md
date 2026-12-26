@@ -47,6 +47,8 @@ igual que `engine/instanttabs/evaluate.py`. Además:
 `itrain/guitarset.py` convierte GuitarSet (CC BY 4.0, 6 intérpretes) con
 separación por intérprete: 00–03 entrenamiento, 04 validación, 05 prueba.
 No se usan videos de YouTube/Instagram de terceros ni grabaciones privadas.
+La guitarra eléctrica (niveles 8 a 11) está más abajo; los solos rápidos con notas
+agudas y bends (niveles 13 y 14, CC BY 4.0), en `itrain/solos/README.md`.
 
 ## Uso
 
