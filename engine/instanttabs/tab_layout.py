@@ -1,8 +1,8 @@
 """Dónde va cada nota en la tablatura exportada (PDF y video).
 
-Mismo criterio que ``app/src/lib/tabLayout.ts``: el eje es el tiempo, pero lo que ocupa una
-nota (número, flecha del bend, signo de slide…) nunca pisa a la siguiente. Los pasajes rápidos se
-ensanchan. Todas las medidas se dan en «em» = altura de la letra del traste y se escalan.
+El video sigue el criterio de ``app/src/lib/tabLayout.ts``: la cinta avanza a velocidad constante y las notas
+solo se corren donde no caben. En el PDF, que es una página quieta, los pasajes rápidos se ensanchan. En los
+dos, lo que ocupa una nota (número, flecha del bend, signo de slide…) nunca pisa a la siguiente. Todas las medidas se dan en «em» = altura de la letra del traste y se escalan.
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import numpy as np
 CHORD_S = 0.035  # ataques a menos de esto = acorde, misma columna
 BAR_TOL_S = 0.06  # un primer tiempo tocado un pelo antes va después de la línea de compás
 GAP_EM = 1.2
+SCROLL_GAP_EM = 0.6  # en el video la distancia la da el tiempo; esto es solo para que no se encimen
 BAR_EM = 1.0
 ARROW_EM = 1.1  # del borde del número a la punta de la flecha del bend
 
@@ -79,23 +80,46 @@ def columns_of(notes: list[dict], em: float) -> list[Column]:
     return cols
 
 
-def min_step(a: Column, b: Column, em: float, bars: int = 0) -> float:
+def min_step(a: Column, b: Column, em: float, gap: float = GAP_EM) -> float:
     """Distancia mínima entre los centros de dos columnas seguidas."""
-    return a.right + GAP_EM * em + bars * BAR_EM * em + b.left
+    return a.right + gap * em + b.left
+
+
+def spread(want: list[float], step: list[float]) -> np.ndarray:
+    """Posiciones más cercanas a ``want`` (mínimos cuadrados) con al menos ``step[i]`` entre i−1 e i."""
+    cum = np.cumsum(step)
+    blocks: list[list[float]] = []  # [suma, cantidad]
+    for w, c in zip(want, cum):
+        b = [w - c, 1]
+        while blocks and blocks[-1][0] / blocks[-1][1] >= b[0] / b[1]:
+            p = blocks.pop()
+            b = [p[0] + b[0], p[1] + b[1]]
+        blocks.append(b)
+    return np.concatenate([np.full(int(n), s / n) for s, n in blocks]) + cum if blocks else np.zeros(0)
+
+
+SCROLL_FIT = 0.85                # parte de las notas que tiene que caber sin correrse
+SCROLL_EM_S = (7.5, 17.5)        # velocidad mínima y máxima de la cinta, en em por segundo
 
 
 class ScrollLayout:
-    """Tablatura continua (video): ``x(t)`` pasa por cada columna y avanza sin tirones."""
+    """Tablatura continua (video): avanza a velocidad constante, elegida para que entren los pasajes rápidos
+    de la canción, y ``x(t)`` pasa por cada columna. Solo donde ni así caben se corren un poco las notas."""
 
-    def __init__(self, notes: list[dict], bar_times: list[float], px_per_s: float, em: float):
-        self.pxs = px_per_s
+    def __init__(self, notes: list[dict], bar_times: list[float], px_per_s: float | None, em: float):
         self.columns = cols = columns_of(notes, em)
         ts = np.array([c.t for c in cols])
+        steps = np.array([0.0] + [min_step(p, c, em, SCROLL_GAP_EM) for p, c in zip(cols, cols[1:])]) if cols else np.zeros(0)
+        if px_per_s is None:
+            need = steps[1:] / np.diff(ts) if len(cols) > 1 else np.zeros(1)
+            px_per_s = float(np.clip(np.quantile(need, SCROLL_FIT), *(v * em for v in SCROLL_EM_S)))
+        self.pxs = px_per_s
         nxt = np.searchsorted(ts, np.array(bar_times) - BAR_TOL_S) if cols and bar_times else np.zeros(len(bar_times), int)
-        for i, c in enumerate(cols):
-            if i:
-                p = cols[i - 1]
-                c.x = p.x + max((c.t - p.t) * px_per_s, min_step(p, c, em, int(np.sum(nxt == i))))
+        for i in nxt:
+            if 0 < i < len(cols):
+                steps[i] += BAR_EM * em
+        for c, x in zip(cols, spread(ts * px_per_s, steps)):
+            c.x = float(x)
         self._curve = None
         if len(cols) > 1:
             from scipy.interpolate import PchipInterpolator

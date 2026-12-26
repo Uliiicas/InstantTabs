@@ -77,6 +77,17 @@ El objetivo era menos de 80 ms y se cumple en p95. El máximo de 95 ms ocurre so
 - Móvil (390×844): las vistas se apilan y el transporte queda fijo abajo.
 - Sin errores de consola en los flujos comprobados.
 
+**Dibujo de la tablatura contra el tiempo real (2026-12-26).** Dos análisis de Cliffs of Dover de Ulises (4:16 y 4:20, 1573 y 1207 notas); no se suben al repositorio.
+
+| | Antes | Ahora |
+|---|---|---|
+| Velocidad de la cinta (px/s), percentiles 5 / 50 / 95, canción A | 138 / 220 / 519 | 362 / 400 / 413 |
+| Ídem, canción B | 142 / 218 / 455 | 325 / 356 / 365 |
+| Notas corridas de su lugar en el tiempo, percentiles 50 / 90 / 99 (A) | la cinta no tenía escala fija | 0 / 9 / 29 ms |
+| Distancia máxima entre la cuadrícula dibujada y los pulsos detectados, A y B | 0,82 s y 1,05 s | 0 |
+
+El tiempo de las notas no se corre: en 240 s de notas sintéticas con tiempos conocidos, el error es de 20 ms de mediana (−2 a 36 ms) tanto al principio como al final. Quedan sin leer los últimos 1,6 s de esos 240 (Basic Pitch recorta un 0,7 % al final); está pendiente.
+
 ## 4. Errores y casos límite
 
 Probados con pytest:

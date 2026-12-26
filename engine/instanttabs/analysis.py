@@ -694,34 +694,79 @@ def estimate_tempo(audio: np.ndarray, sr: int, offset: float, note_onsets: list[
     return result
 
 
-def beat_position(t: float, timing: dict) -> float:
-    """Posición en pulsos (0 = primer pulso) siguiendo los pulsos detectados.
+BEAT_SNAP = 0.15  # fracción de pulso que se perdona entre el primer pulso marcado y el detectado
 
-    En vivo el tempo se mueve: con una cuadrícula fija al BPM medio la tab exportada se
-    corría hasta dos pulsos a los dos minutos de Cliffs of Dover en vivo. Con los pulsos
-    detectados se interpola entre ellos y, fuera de ellos, se extrapola con el periodo medio."""
+
+class BeatGrid(NamedTuple):
+    """Cuadrícula de pulsos que sigue los pulsos detectados (igual que ``app/src/lib/beats.ts``)."""
+
+    beats: np.ndarray  # vacío = cuadrícula fija
+    zero: float        # instante del pulso 0 si es fija; índice del pulso 0 en ``beats`` si no
+    period: float
+
+    def pos(self, t: float) -> float:
+        """Pulso que suena en ``t``, con decimales (0 = primer pulso)."""
+        if not len(self.beats):
+            return (t - self.zero) / self.period
+        return self._index(t) - self.zero
+
+    def at(self, k: float) -> float:
+        """Instante del pulso ``k``."""
+        if not len(self.beats):
+            return self.zero + k * self.period
+        return self._time(k + self.zero)
+
+    def _index(self, t: float) -> float:
+        b = self.beats
+        if t <= b[0]:
+            return float((t - b[0]) / self.period)
+        if t >= b[-1]:
+            return float(len(b) - 1 + (t - b[-1]) / self.period)
+        return float(np.interp(t, b, np.arange(len(b))))
+
+    def _time(self, i: float) -> float:
+        b = self.beats
+        if i <= 0:
+            return float(b[0] + i * self.period)
+        if i >= len(b) - 1:
+            return float(b[-1] + (i - len(b) + 1) * self.period)
+        return float(np.interp(i, np.arange(len(b)), b))
+
+
+def beat_grid(timing: dict) -> BeatGrid:
+    """En vivo el tempo se mueve: con una cuadrícula fija al BPM medio los compases se corren hasta un
+    segundo a mitad de canción. Con los pulsos detectados se interpola entre ellos y, fuera de ellos, se
+    extrapola con el periodo medio."""
     period = 60.0 / timing["bpm"]
-    first = timing["firstBeatSec"]
-    beats = [b for b in timing.get("beats") or [] if b >= first - period / 2]
-    if len(beats) < 4:
-        return (t - first) / period
-    b = np.asarray(beats, dtype=float)
-    # El pulso 0 es firstBeatSec: el primer pulso detectado queda a k pulsos de él.
-    k0 = round((b[0] - first) / period)
-    idx = np.arange(len(b), dtype=float) + k0
-    if t < b[0]:
-        return float(k0 + (t - b[0]) / period)
-    if t > b[-1]:
-        return float(idx[-1] + (t - b[-1]) / period)
-    return float(np.interp(t, b, idx))
+    first = float(timing["firstBeatSec"])
+    b = np.asarray(timing.get("beats") or [], dtype=float)
+    gaps = np.diff(b)
+    # Si el BPM ya no es el de los pulsos (corregido a mano en un proyecto viejo), manda el BPM.
+    if len(b) < 4 or np.any(gaps <= 0) or abs(np.median(gaps) / period - 1) > 0.2:
+        return BeatGrid(np.zeros(0), first, period)
+    g = BeatGrid(b, 0, period)
+    # El pulso 0 es el detectado en el que cae (o que precede a) el primer pulso.
+    i0 = math.floor(g.pos(first) + BEAT_SNAP)
+    off = g.pos(first) - i0
+    if timing.get("source") == "user" and off > BEAT_SNAP:
+        # Marcado a mano lejos de un pulso detectado: los pulsos estaban corridos, se mueven todos.
+        i0 += off > 0.5
+        return BeatGrid(b + (first - g.at(i0)), i0, period)
+    return BeatGrid(b, i0, period)
+
+
+def beat_position(t: float, timing: dict) -> float:
+    """Posición de ``t`` en pulsos (0 = primer pulso)."""
+    return beat_grid(timing).pos(t)
 
 
 def quantize(events: list[dict], timing: dict, subdivision: int = 4) -> None:
     period = 60.0 / timing["bpm"]
+    grid = beat_grid(timing)
     for e in events:
-        beat = beat_position(e["t"], timing)
+        beat = grid.pos(e["t"])
         qb = round(beat * subdivision) / subdivision
-        end = beat_position(e["t"] + e["dur"], timing)
+        end = grid.pos(e["t"] + e["dur"])
         qd = max(1 / subdivision, round((end - beat) * subdivision) / subdivision)
         e["quant"] = {"beat": qb, "beats": qd, "errorMs": round((beat - qb) * period * 1000, 1)}
 

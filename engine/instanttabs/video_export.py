@@ -14,6 +14,7 @@ from typing import Callable
 
 from PIL import Image, ImageDraw, ImageFont
 
+from .analysis import beat_grid
 from .errors import EngineError
 from .exports import active, base_name
 from .media import ffmpeg_bin, probe
@@ -121,12 +122,7 @@ def export_video(project: dict, media_path: Path, out_dir: Path, progress: Calla
         prev = [i for i, p in enumerate(phrases) if p["start"] <= t]
         return (prev[-1], phrases[prev[-1]]) if prev else (0, phrases[0]) if phrases else (None, None)
 
-    bar = 60.0 / project["timing"]["bpm"] * project["timing"].get("beatsPerBar", 4)
-    first = project["timing"]["firstBeatSec"] - 2 * offset  # en el reloj de las notas
-    t_end = max([n["t"] for n in notes], default=t1) + 2 * bar
-    k0 = math.floor((min([n["t"] for n in notes], default=t0) - first) / bar) - 1
-    bar_times = [first + k * bar for k in range(k0, k0 + min(20000, math.ceil((t_end - first) / bar) - k0))]
-    layout = ScrollLayout(notes, bar_times, px_per_s=200, em=f_fret.size)
+    layout = ScrollLayout(notes, bar_times(project, notes, offset), px_per_s=None, em=f_fret.size)
 
     cmd = [ffmpeg_bin(), "-nostdin", "-v", "error", "-y",
            "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-"]
@@ -207,6 +203,16 @@ def export_video(project: dict, media_path: Path, out_dir: Path, progress: Calla
         raise EngineError("export_failed", "El video exportado no tiene 30 fps.")
     progress("render", 1.0, "Video exportado")
     return out
+
+
+def bar_times(project: dict, notes: list[dict], offset: float) -> list[float]:
+    """Líneas de compás (en el reloj de las notas) alrededor de ``notes``, sobre los pulsos detectados."""
+    if not notes:
+        return []
+    grid, per_bar = beat_grid(project["timing"]), project["timing"].get("beatsPerBar", 4)
+    k0 = math.floor(grid.pos(min(n["t"] for n in notes) + offset) / per_bar) - 1
+    k1 = math.ceil(grid.pos(max(n["t"] for n in notes) + offset) / per_bar) + 2
+    return [grid.at(k * per_bar) - offset for k in range(k0, min(k1, k0 + 20000))]
 
 
 TAB_TOP, TAB_BOTTOM = 62, 20  # arriba queda lugar para las flechas de bend

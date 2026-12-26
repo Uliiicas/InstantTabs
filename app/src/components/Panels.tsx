@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, ApiError, pollJob } from "../api";
 import type { Job, NoteEvent, Phrase, Project, TechniqueType } from "../types";
+import { beatGrid, retime } from "../lib/beats";
 import * as ops from "../lib/projectOps";
 import { candidates, formatTime, noteName, parseNote, stringBusy, TECH_LABEL } from "../lib/music";
 import type { Player } from "../lib/player";
@@ -241,8 +242,8 @@ export function Inspector({
 
 export function TimingPanel({ project, commit, player }: { project: Project; commit: Commit; player: Player }) {
   const tm = project.timing;
-  const period = 60 / tm.bpm;
-  const setTiming = (patch: Partial<Project["timing"]>) => commit((p) => ({ ...p, timing: { ...p.timing, ...patch, source: "user" } }));
+  const setTiming = (patch: Partial<Project["timing"]>) => commit((p) => ({ ...p, timing: retime(p.timing, patch) }));
+  const shiftBeat = (k: number) => setTiming({ firstBeatSec: +beatGrid(tm).at(k).toFixed(4) });
   return (
     <div className="panel col" data-testid="timing">
       <h3>Tempo y cuadrícula</h3>
@@ -272,8 +273,8 @@ export function TimingPanel({ project, commit, player }: { project: Project; com
         <button onClick={() => setTiming({ firstBeatSec: +player.time.toFixed(3) })} title="Marca el primer pulso del compás en la posición actual">
           Primer pulso aquí
         </button>
-        <button onClick={() => setTiming({ firstBeatSec: +(tm.firstBeatSec - period).toFixed(4) })}>◀ Desplazar un pulso</button>
-        <button onClick={() => setTiming({ firstBeatSec: +(tm.firstBeatSec + period).toFixed(4) })}>Desplazar un pulso ▶</button>
+        <button onClick={() => shiftBeat(-1)}>◀ Desplazar un pulso</button>
+        <button onClick={() => shiftBeat(1)}>Desplazar un pulso ▶</button>
       </div>
       <label className="row">
         Desfase de la tablatura

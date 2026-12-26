@@ -1,14 +1,21 @@
 import type { NoteEvent, TechniqueType } from "../types";
 import { noteName } from "./music";
 
-// Dónde va cada nota de la tablatura. El eje sigue siendo el tiempo, pero ninguna nota queda a menos de
-// `GAP_PX` de la siguiente: los pasajes rápidos se ensanchan en lugar de encimarse.
+// Dónde va cada nota de la tablatura. La cinta avanza a una velocidad constante en toda la canción, elegida
+// para que entren sus pasajes rápidos: misma distancia = mismo tiempo, y así se ve el ritmo. Solo donde ni así
+// caben, las notas se corren lo mínimo (repartido hacia los dos lados) para no encimarse.
 // engine/instanttabs/tab_layout.py hace lo mismo para el PDF y el video exportados.
 
-/** Aire mínimo entre lo que ocupa una nota (con su bend, slide…) y lo que ocupa la siguiente. */
-const GAP_PX = 22;
+/** Aire entre lo que ocupa una nota (con su bend, slide…) y la siguiente: el buscado al elegir la velocidad y el mínimo. */
+const GAP_PX = 14;
+const MIN_GAP_PX = 10;
 /** Aire extra donde cae una línea de compás. */
-const BAR_PX = 16;
+const BAR_PX = 10;
+/** Velocidad de la cinta con zoom 1, en píxeles por segundo: la menor y la mayor que se eligen. */
+const MIN_PXS = 170;
+const MAX_PXS = 400;
+/** Parte de las notas que tiene que caber sin correrse; el resto son adornos y ataques casi pegados. */
+const FIT = 0.85;
 /** Ataques a menos de esto son un acorde y comparten columna (igual que en la digitación del motor). */
 const CHORD_S = 0.035;
 /** Distancia del número a la punta de la flecha del bend. */
@@ -32,6 +39,9 @@ export const isUnassigned = (n: NoteEvent) => n.string == null || n.fret == null
 export const noteLabel = (n: NoteEvent) => (isUnassigned(n) ? `?${noteName(n.midi)}` : String(n.fret));
 export const labelWidth = (n: NoteEvent) => 10 + 9 * noteLabel(n).length;
 
+/** El texto del bend va por encima de las cuerdas: solo puede chocar con el de otro bend. */
+const textHalf = (n: NoteEvent) => bendText(n).length * 3.4;
+
 function extents(n: NoteEvent): [number, number] {
   const half = labelWidth(n) / 2;
   let left = half;
@@ -39,7 +49,7 @@ function extents(n: NoteEvent): [number, number] {
   if (hasTech(n, "slide_up") || hasTech(n, "slide_down")) left += 16;
   if (hasTech(n, "hammer") || hasTech(n, "pull")) left += 8;
   if (hasTech(n, "vibrato")) right += 22;
-  if (isBend(n)) right += BEND_ARROW_PX + Math.max(bendText(n).length * 3.4, hasTech(n, "release") ? 22 : 0);
+  if (isBend(n)) right += BEND_ARROW_PX + (hasTech(n, "release") ? 22 : 5);
   return [left, right];
 }
 
@@ -61,8 +71,7 @@ export interface TabLayout {
   bars: number[];
 }
 
-/** `barTimes` en el mismo reloj que las notas; `pxs` = píxeles por segundo cuando sobra lugar. */
-export function layoutTab(notes: NoteEvent[], barTimes: number[], pxs: number, gapScale = 1): TabLayout {
+function columnsOf(notes: NoteEvent[]) {
   const columns: TabColumn[] = [];
   const columnOf = new Map<string, number>();
   let rows = new Set<number | string>();
@@ -81,6 +90,47 @@ export function layoutTab(notes: NoteEvent[], barTimes: number[], pxs: number, g
     c.right = Math.max(c.right, r);
     columnOf.set(n.id, columns.length - 1);
   }
+  return { columns, columnOf };
+}
+
+/** Distancia entre los centros de dos columnas seguidas (left/right todavía son anchos). */
+function stepOf(a: TabColumn, b: TabColumn, gap: number): number {
+  const bend = a.notes.find(isBend);
+  const next = b.notes.find(isBend);
+  const texts = bend && next ? textHalf(bend) + textHalf(next) + 6 + labelWidth(bend) / 2 - labelWidth(next) / 2 : 0;
+  return Math.max(a.right + gap + b.left, texts);
+}
+
+/** Velocidad de la cinta (px por segundo, zoom 1) que necesita esta canción. */
+export function tapeSpeed(notes: NoteEvent[]): number {
+  const { columns: c } = columnsOf(notes);
+  const need = c.slice(1).map((b, i) => stepOf(c[i], b, GAP_PX) / (b.t - c[i].t));
+  need.sort((a, b) => a - b);
+  const fit = need.length ? need[Math.floor(FIT * (need.length - 1))] : 0;
+  return Math.min(MAX_PXS, Math.max(MIN_PXS, Math.round(fit)));
+}
+
+/** Posiciones más cercanas a `want` (mínimos cuadrados) que dejan al menos `step[i]` entre i−1 e i. */
+function spread(want: number[], step: number[]): number[] {
+  const cum: number[] = [];
+  const blocks: { sum: number; n: number }[] = [];
+  want.forEach((w, i) => {
+    cum.push((cum[i - 1] ?? 0) + (i ? step[i] : 0));
+    let b = { sum: w - cum[i], n: 1 };
+    for (let p = blocks[blocks.length - 1]; p && p.sum / p.n >= b.sum / b.n; p = blocks[blocks.length - 1]) {
+      blocks.pop();
+      b = { sum: p.sum + b.sum, n: p.n + b.n };
+    }
+    blocks.push(b);
+  });
+  const out: number[] = [];
+  for (const b of blocks) for (let k = 0; k < b.n; k++) out.push(b.sum / b.n + cum[out.length]);
+  return out;
+}
+
+/** `barTimes` en el mismo reloj que las notas; `pxs` = píxeles por segundo de la cinta (ver `tapeSpeed`). */
+export function layoutTab(notes: NoteEvent[], barTimes: number[], pxs: number): TabLayout {
+  const { columns, columnOf } = columnsOf(notes);
 
   // Columna que sigue a cada compás. El primer tiempo tocado un pelo antes va después de la línea.
   const nextCol = barTimes.map((b) => {
@@ -96,10 +146,13 @@ export function layoutTab(notes: NoteEvent[], barTimes: number[], pxs: number, g
   const barsBefore = new Array(columns.length + 1).fill(0);
   for (const i of nextCol) barsBefore[i]++;
 
+  const xs = spread(
+    columns.map((c) => c.t * pxs),
+    columns.map((c, i) => (i ? stepOf(columns[i - 1], c, MIN_GAP_PX + barsBefore[i] * BAR_PX) : 0)),
+  );
   columns.forEach((c, i) => {
-    const p = columns[i - 1];
     // Aquí left/right todavía son anchos; se pasan a posiciones cuando x está fijada.
-    c.x = p ? p.x + Math.max((c.t - p.t) * pxs, p.right - p.x + GAP_PX * gapScale + barsBefore[i] * BAR_PX + c.left) : c.t * pxs;
+    c.x = xs[i];
     c.left = c.x - c.left;
     c.right = c.x + c.right;
   });
