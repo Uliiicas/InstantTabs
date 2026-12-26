@@ -20,7 +20,9 @@ export default defineConfig({
       : { args: ["--autoplay-policy=no-user-gesture-required"] },
   },
   webServer: {
-    command: `rm -rf ${home} && INSTANTTABS_HOME=${home} PYTHONPATH=../engine ${python} -m instanttabs.server --port 8799`,
+    // La mano del video sintético es un dibujo: la red de la mano aprendió manos reales y no la reconoce;
+    // MediaPipe sí (igual que en engine/tests/test_vision.py).
+    command: `rm -rf ${home} && INSTANTTABS_FRETHAND_MODEL=none INSTANTTABS_HOME=${home} PYTHONPATH=../engine ${python} -m instanttabs.server --port 8799`,
     url: "http://127.0.0.1:8799/api/health",
     reuseExistingServer: false,
     timeout: 60_000,
