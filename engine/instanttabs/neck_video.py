@@ -7,10 +7,14 @@ cuadros del medio se siguen puntos del mástil para saber cuánto se movió. Al 
 
 El mástil de cada cuadro sale de los dos cuadros clave vecinos llevados con el movimiento medido,
 no de interpolar entre ellos: así acompaña a la guitarra aunque se sacuda entre dos cuadros clave.
-Las tomas sin numeración confiable no devuelven mástil.
+Las tomas sin numeración confiable no devuelven mástil. Un cuadro clave que quedó afuera de una toma se
+ubica con el movimiento medido desde el numerado más cercano, si los trastes caen en su lugar (``_carry``).
+Todo se hace dos veces con cuadros clave distintos (``NeckTwice``).
 """
 from __future__ import annotations
 
+import bisect
+from collections import Counter
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -22,6 +26,8 @@ from . import neck_model as nm
 EDGE = 0.61        # borde del diapasón en separaciones entre cuerdas extremas (como neck_learned)
 MAX_GAP = 1.0      # s que se puede seguir el mástil sin un cuadro clave bueno
 SMOOTH = 2         # cuadros clave a cada lado que entran en la mediana de la posición
+PROBE = np.array([[nm.fret_x(k), y] for k in (2, 7, 12) for y in (-0.45, 0.45)])
+AGREE = 0.02       # diferencia máxima entre dos mástiles llevados al mismo cuadro (medio hueco del traste 7)
 
 
 @dataclass
@@ -65,8 +71,9 @@ class Band:
 
 
 class NeckVideo:
-    def __init__(self, every: float = 0.25, segment=None):
-        """``segment(rgb, t)`` → (máscara, escala, x0, y0) o ``None``; por defecto la red del mástil."""
+    def __init__(self, every: float = 0.25, segment=None, delay: float = 0.0):
+        """``segment(rgb, t)`` → (máscara, escala, x0, y0) o ``None``; por defecto la red del mástil.
+        ``delay``: s que se deja pasar hasta el primer cuadro clave."""
         if segment is None:
             from . import neck_learned
 
@@ -74,7 +81,8 @@ class NeckVideo:
                 return neck_learned.segment_zoom(rgb)
         self.every = every
         self._segment = segment
-        self._next = -1e9
+        self._delay = delay
+        self._next: float | None = None
         self._follow: fn.Follow | None = None
         self.size = (0, 0)
         self.keys: list[fn.KeyFrame] = []
@@ -89,6 +97,8 @@ class NeckVideo:
         if self._follow is not None and (m is None or t - self.keys[-1].t > MAX_GAP):
             self._follow, m = None, None
         last = len(self.keys) - 1 if self._follow is not None else -1
+        if self._next is None:
+            self._next = t + self._delay
         if t >= self._next - 1e-6:
             self._next = t + self.every
             seg = self._segment(rgb, t)
@@ -116,6 +126,36 @@ class NeckVideo:
         half = EDGE * (1 + nm.TAPER * x)
         up, dn = s.point(t, np.full(len(t), 0.5)), s.point(t, np.full(len(t), -0.5))
         return nm.homography(np.r_[np.c_[x, half], np.c_[x, -half]], np.r_[up, dn])
+
+    def _carry(self, owner: dict, smooth: dict, probes: dict) -> None:
+        """Ubica los cuadros clave sin número (trastes mal marcados, un pedazo suelto al comienzo) llevando
+        el mástil del cuadro numerado más cercano con el movimiento medido. Entre dos numerados que no
+        coinciden no se sabe cuál vale, y quedan sin mástil."""
+        def comb(k, r, pos):
+            j = np.arange(1, 16)
+            p = nm.apply(nm.homography(probes[id(r)], pos), [[nm.fret_x(v), 0.0] for v in j])
+            return fc.solve_abc(j, self.keys[k].strip.along(p))
+
+        known = sorted(owner)
+        for k in set(range(len(self.keys))) - set(known):
+            i = bisect.bisect(known, k)
+            near = []
+            for a in known[max(0, i - 1):i + 1]:
+                m, r = fn.carried(self.keys, a, k), owner[a]
+                if m is None:
+                    continue
+                pos, q = nm.apply(m, smooth[a]), min(r.fits, key=lambda j: abs(j - a))
+                lo, hi = max(0, r.fits[q].lo + r.fret_shift(q)), min(22, r.fits[q].hi + r.fret_shift(q))
+                if fn.same_place(self.keys[a], comb(a, r, smooth[a]), self.keys[k], comb(k, r, pos), lo, hi):
+                    near.append((abs(self.keys[k].t - self.keys[a].t), a, pos))
+            if len(near) == 2:
+                (_, a, p), (_, b, q) = near
+                away = nm.apply(nm.homography(q, probes[id(owner[b])]), nm.apply(nm.homography(probes[id(owner[a])], p), PROBE))
+                if np.abs(away - PROBE)[:, 0].max() > AGREE:
+                    continue
+            if near:
+                _, a, pos = min(near, key=lambda x: x[:2])
+                owner[k], smooth[k] = owner[a], pos
 
     def finish(self) -> NeckPath:
         path = NeckPath(frames=[None] * len(self.steps), run_of=[-1] * len(self.steps))
@@ -151,10 +191,11 @@ class NeckVideo:
             if here:
                 smooth[k] = np.median(np.stack(here), axis=0)
         owner = {k: owner[k] for k in smooth}
+        self._carry(owner, smooth, probes)
         for k in sorted(owner):
             r = owner[k]
             H = nm.homography(probes[id(r)], smooth[k])
-            q = max(j for j in r.fits if j <= k)
+            q = min(r.fits, key=lambda j: (abs(j - k), j))
             teeth[k] = r.fits[q].teeth
             path.keys.append((self.keys[k].t, H, teeth[k], r.confidence, r.fits[q].lo + r.fret_shift(q) <= 1))
         for i, (t, k, m) in enumerate(self.steps):
@@ -172,6 +213,46 @@ class NeckVideo:
         return path
 
 
+class NeckTwice:
+    """``NeckVideo`` dos veces, con los cuadros clave de una en medio de los de la otra: un cuadro movido o
+    tapado que corta el seguimiento en una no suele estar entre los de la otra (``complete``)."""
+
+    def __init__(self, every: float = 0.25, segment=None):
+        self.views = [NeckVideo(every, segment, d) for d in (0.0, every / 2)]
+
+    def add(self, t: float, rgb: np.ndarray) -> None:
+        for v in self.views:
+            v.add(t, rgb)
+
+    def finish(self) -> NeckPath:
+        return complete(*(v.finish() for v in self.views))
+
+
+def _apart(a: tuple, b: tuple) -> float:
+    """Distancia a lo largo del mástil entre dos ubicaciones del mismo cuadro."""
+    return float(np.abs(nm.apply(np.linalg.inv(b[1]), nm.apply(a[1], PROBE)) - PROBE)[:, 0].max())
+
+
+def complete(a: NeckPath, b: NeckPath) -> NeckPath:
+    """Dos lecturas del mismo video con los cuadros clave en momentos distintos: lo que una dejó sin mástil lo
+    pone la otra. Manda la que numeró más cuadros. Una toma de la otra que la contradice no se usa."""
+    if sum(f is not None for f in b.frames) > sum(f is not None for f in a.frames):
+        a, b = b, a
+    against: Counter = Counter()
+    for fa, fb, run in zip(a.frames, b.frames, b.run_of):
+        if fa is not None and fb is not None:
+            against[run] += 1 if _apart(fa, fb) > AGREE else -1
+    use = [i for i in range(len(b.runs)) if against[i] <= 0]
+    out = NeckPath(list(a.keys), list(a.frames), list(a.run_of), a.runs + b.runs, a.doubtful)
+    new = set()
+    for i, (f, run) in enumerate(zip(b.frames, b.run_of)):
+        if out.frames[i] is None and f is not None and run in use:
+            out.frames[i], out.run_of[i] = f, len(a.runs) + run
+            new.add(f[0])
+    out.keys = sorted(out.keys + [k for k in b.keys if k[0] in new], key=lambda k: k[0])
+    return out
+
+
 def report(path, start: float = 0.0, end: float | None = None, fps: float = 15.0, width: int = 960) -> dict:
     """Cómo se numeró un video, solo en números: sirve para revisar un caso sin mover el video."""
     from . import neck_learned, vision
@@ -179,13 +260,14 @@ def report(path, start: float = 0.0, end: float | None = None, fps: float = 15.0
     missing = [n for n, m in (("instanttabs_neck.onnx", neck_learned), ("fret_num.onnx", fn)) if not m.available()]
     if missing:
         raise SystemExit("Falta en engine/models: " + ", ".join(missing))
-    v, k = NeckVideo(), 0
+    two, k = NeckTwice(), 0
     for t, rgb in vision.iter_frames(path, fps, width, start, end):
-        v.add(t, rgb)
+        two.add(t, rgb)
         k += 1
-    out = v.finish()
+    paths = [v.finish() for v in two.views]
+    out = complete(*paths)
 
-    def row(r):
+    def row(v, r):
         p = fn._probs(r.logp)
         best = np.argsort(-p)[:3]
         ks = sorted(r.fits)
@@ -196,8 +278,11 @@ def report(path, start: float = 0.0, end: float | None = None, fps: float = 15.0
                 "dientesPorCuadro": round(r.points / len(ks), 1), "cejuela": sum(fn._nut_votes(v.keys, r).values()),
                 "opciones": [[int(fn.SHIFTS[i] - r.shift), round(float(p[i]), 3)] for i in best]}
 
-    return {"cuadros": k, "conNumero": sum(f is not None for f in out.frames), "clavesConMastil": len(v.keys),
-            "tomas": [row(r) for r in out.runs], "dudosas": [row(r) for r in out.doubtful]}
+    return {"cuadros": k, "conNumero": sum(f is not None for f in out.frames),
+            "conNumeroPorPasada": [sum(f is not None for f in p.frames) for p in paths],
+            "clavesConMastil": [len(v.keys) for v in two.views],
+            "tomas": [{"pasada": i, **row(v, r)} for i, (v, p) in enumerate(zip(two.views, paths)) for r in p.runs],
+            "dudosas": [{"pasada": i, **row(v, r)} for i, (v, p) in enumerate(zip(two.views, paths)) for r in p.doubtful]}
 
 
 if __name__ == "__main__":

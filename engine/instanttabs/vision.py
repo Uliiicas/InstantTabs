@@ -996,7 +996,7 @@ def analyze_video(path: Path, *, start: float = 0.0, end: float | None = None, n
     last_auto: NeckFit | None = None
     whole = None        # mástil numerado con todo el video
     if calibration is None and neck_learned.available() and fret_number.available():
-        whole = neck_video.NeckVideo(neck_every)
+        whole = neck_video.NeckTwice(neck_every)
     total = max(1, int(dur * fps))
     try:
         for k, (t, rgb) in enumerate(iter_frames(path, fps, width, start, end, cancel)):
